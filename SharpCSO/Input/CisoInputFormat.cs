@@ -1,0 +1,26 @@
+﻿// Copyright (c). All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+namespace SharpCSO.Input;
+
+using System;
+
+public sealed class CisoInputFormat : IInputFormat
+{
+    public string Name => "CISO/ZISO";
+    public int HeaderSize => 4;
+
+    public bool IsMatch(ReadOnlySpan<byte> header) => header.StartsWith("CISO"u8) || header.StartsWith("ZISO"u8);
+
+    public async Task<bool> CanOpenAsync(IInputSource source, CancellationToken cancellationToken)
+    {
+        return (await source.GetLengthAsync(cancellationToken).ConfigureAwait(false)) != null;
+    }
+
+    public async ValueTask<IInput> OpenAsync(IInputSource source, CancellationToken ct)
+    {
+        var stream = await source.OpenReadAsync(ct).ConfigureAwait(false);
+        var length = await source.GetLengthAsync(ct).ConfigureAwait(false) ?? throw new NotSupportedException("Input requires length");
+        return await CsoZsoInput.CreateAsync(stream, length, false, ct).ConfigureAwait(false);
+    }
+}

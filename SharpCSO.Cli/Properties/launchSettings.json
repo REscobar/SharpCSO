@@ -1,0 +1,39 @@
+{
+  "profiles": {
+    "SharpCSO.Cli": {
+      "commandName": "Project"
+    },
+    "decomp": {
+      "commandName": "Project",
+      "commandLineArgs": "\"r:\\temp\\other.zso\"  --decompress -o r:\\temp\\shar.iso  --threads=24"
+    },
+    "comp": {
+      "commandName": "Project",
+      "commandLineArgs": "\"R:\\Temp\\drac.zso\" --format=cso --fast --measure"
+    },
+    "checksum": {
+      "commandName": "Project",
+      "commandLineArgs": "\"R:\\Temp\\drac.zso\"   --sha256"
+    },
+    "comp cso": {
+      "commandName": "Project",
+      "commandLineArgs": "\"r:\\temp\\sharp.iso\" --format=zso -o \"r:\\temp\\other.zso\""
+    },
+    "WSL": {
+      "commandName": "WSL2",
+      "distributionName": ""
+    },
+    "checksumiso": {
+      "commandName": "Project",
+      "commandLineArgs": "\"D:\\ROMS\\PSP\\Raw\\ULUS10277_v1.02_CastlevaniaTheDraculaXChronicles.iso\"    --sha256 "
+    },
+    "compdog": {
+      "commandName": "Project",
+      "commandLineArgs": "\"X:\\ROMS\\PS2\\Dynasty Warriors 6 (USA).chd\" --format=zso -o=r:\\temp\\dwa.zso"
+    },
+    "checsumdog": {
+      "commandName": "Project",
+      "commandLineArgs": "\"R:\\Temp\\dwa.zso\"  --hashall"
+    }
+  }
+}

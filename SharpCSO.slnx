@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="LICENSE.txt" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="SharpCSO.Cli/SharpCSO.Cli.csproj" Id="ccbbdd43-5863-4441-a921-39b8ef66aa19" />
+  <Project Path="SharpCSO.Playground/SharpCSO.Playground.csproj" Id="dd31ce2e-116f-435f-a799-868459285e94" />
+  <Project Path="SharpCSO.SharpCompress/SharpCSO.SharpCompress.csproj" Id="0605c880-ee3b-4081-bffb-cad90b16965d" />
+  <Project Path="SharpCSO.SharpZipLib/SharpCSO.SharpZipLib.csproj" Id="6046f8cc-3765-436d-9b6c-2867e8b5ab57" />
+  <Project Path="SharpCSO.Tests/SharpCSO.Tests.csproj" Id="92d2d26c-4183-424a-8657-dc6d9e7cc24a" />
+  <Project Path="SharpCSO.Zopfli/SharpCSO.Zopfli.csproj" Id="1a2544cf-30b1-4fce-8114-6a34c509eb7e" />
+  <Project Path="SharpCSO/SharpCSO.csproj" />
+</Solution>
