@@ -5,7 +5,9 @@ namespace SharpCSO.Compression;
 
 using System.Buffers;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Threading.Channels;
+using SharpCSO.Compressor;
 using SharpCSO.Input;
 using static SharpCSO.Constants;
 
@@ -24,8 +26,7 @@ public static class IsoCompressor
     /// <param name="output">The stream to write the compressed output.</param>
     /// <param name="options">The compression options.</param>
     /// <param name="progress">The optional object used to report progress.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// 
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param> 
     /// <returns>A task that represents the asynchronous compress operation.</returns>
     /// <exception cref="ArgumentException">Invalid input, output or options.</exception>
     public static async Task<CompressionSummary> CompressAsync(
@@ -45,9 +46,7 @@ public static class IsoCompressor
 
         if (!output.CanWrite)
         {
-            throw new ArgumentException(
-                "Output stream must be writable.",
-                nameof(output));
+            throw new ArgumentException("Output stream must be writable.", nameof(output));
         }
 
         if (options?.BlockSize is { } size)
@@ -71,6 +70,8 @@ public static class IsoCompressor
         {
             BlockSize = optionsToCopy.BlockSize ?? (input.Info.UncompressedLength >= 2147483648 ? 16384u : 2048u),
         };
+
+        optionsToUse.Validate();
 
         int totalBlocks = checked((int)((input.Info.UncompressedLength + optionsToUse.BlockSize - 1) / optionsToUse.BlockSize));
         var inputOptions = new InputOptions { BlockSize = (int)optionsToUse.BlockSize.Value, RequestedCapacity = optionsToUse.WorkerCount * 4, WorkerCount = optionsToUse.WorkerCount };
@@ -171,10 +172,12 @@ public static class IsoCompressor
         int blocksStoredRaw = 0;
         int blockSize = Convert.ToInt32(optionsToUse.BlockSize);
 
+        await PadAlignmentAsync(output, align, cancellationToken).ConfigureAwait(false);
+
         await foreach (var block in compressedStage.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bytesProcessed += blockSize;
+            bytesProcessed += block.Input.Length;
             var blockDataMemory = block.Data.Memory;
 
             int compressedLength = blockDataMemory.Length;
@@ -195,14 +198,14 @@ public static class IsoCompressor
                 compressedLength += padding;
             }
 
-            bool storeRaw = compressedLength + compressedThreshold >= blockSize;
+            bool storeRaw = compressedLength + compressedThreshold >= block.Input.Length;
 
             if (storeRaw)
             {
                 indexTable[index] |= NotCompressedFlag;
                 blocksStoredRaw++;
 
-                await output.WriteAsync(block.Input.SectorData.Memory[..blockSize], cancellationToken).ConfigureAwait(false);
+                await output.WriteAsync(block.Input.SectorData.Memory[..block.Input.Length], cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -225,7 +228,7 @@ public static class IsoCompressor
                         index + 1,
                         totalBlocks,
                         blocksStoredRaw,
-                        elapsed.Elapsed,
+                        lastReport,
                         tempfileProgress));
                 }
                 else
@@ -238,8 +241,8 @@ public static class IsoCompressor
                         index + 1,
                         totalBlocks,
                         blocksStoredRaw,
-                        elapsed.Elapsed,
-                        new FinalOutputProgress(bytesProcessed, isoLength, elapsed.Elapsed)));
+                        lastReport,
+                        new FinalOutputProgress(bytesProcessed, isoLength, lastReport)));
                 }
             }
 
@@ -294,7 +297,7 @@ public static class IsoCompressor
                     totalBlocks,
                     totalBlocks,
                     blocksStoredRaw,
-                    elapsed.Elapsed,
+                    totalCompressionTime,
                     tempfileProgress);
             progress?.Report(lastProgress);
         }
@@ -307,8 +310,8 @@ public static class IsoCompressor
                     totalBlocks,
                     totalBlocks,
                     blocksStoredRaw,
-                    elapsed.Elapsed,
-                    new FinalOutputProgress(isoLength, isoLength, elapsed.Elapsed)));
+                    totalCompressionTime,
+                    new FinalOutputProgress(isoLength, isoLength, totalCompressionTime)));
         }
 
         if (usingTempFile && backupOutput != null)
@@ -371,45 +374,18 @@ public static class IsoCompressor
                 }
             }
 
+            await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+
             // Always send the final state.
             progress?.Report(compressionProgress! with
             {
-                FinalOutputProgress = new FinalOutputProgress(copied, total, lastReport),
+                FinalOutputProgress = new FinalOutputProgress(copied, total, elapsed.Elapsed),
             });
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CC009:Loop should check for cancellation", Justification = "Small loop")]
-    private static async Task<int> ReadExactlyUpToAsync(
-        Stream stream,
-        byte[] buffer,
-        int count,
-        CancellationToken cancellationToken)
-    {
-        int totalRead = 0;
-
-        while (totalRead < count)
-        {
-            int read =
-                await stream.ReadAsync(
-                    buffer.AsMemory(
-                        totalRead,
-                        count - totalRead),
-                    cancellationToken).ConfigureAwait(false);
-
-            if (read == 0)
-            {
-                break;
-            }
-
-            totalRead += read;
-        }
-
-        return totalRead;
     }
 
     private static void WriteUInt16(
@@ -497,21 +473,36 @@ public static class IsoCompressor
         var compressors = options.Compressors;
         var tasks = new Task<byte[]>[compressors.Length];
 
-        var best = await compressors[0].Compress(inputBlock, options, cancellationToken).ConfigureAwait(false);
-        for (int i = 1; i < compressors.Length; i++)
+        IMemoryOwner<byte>? best = await compressors[0].Compress(inputBlock, options, cancellationToken).ConfigureAwait(false);
+        IMemoryOwner<byte>? next = null;
+        try
         {
-            var next = await compressors[i].Compress(inputBlock, options, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
-            if (next.Memory.Length < best.Memory.Length)
+            for (int i = 1; i < compressors.Length; i++)
             {
-                best.Dispose();
-                best = next;
-            }
-            else
-            {
-                next.Dispose();
-            }
-        }
+                next = await compressors[i].Compress(inputBlock, options, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                if (next.Memory.Length < best.Memory.Length)
+                {
+                    best.Dispose();
+                    best = next;
+                }
+                else
+                {
+                    next.Dispose();
+                }
 
-        return new(best, inputBlock);
+                next = null;
+            }
+
+            var toReturn = best;
+            best = null;
+            next = null;
+            return new(toReturn, inputBlock);
+        }
+        catch
+        {
+            best?.Dispose();
+            next?.Dispose();
+            throw;
+        }
     }
 }

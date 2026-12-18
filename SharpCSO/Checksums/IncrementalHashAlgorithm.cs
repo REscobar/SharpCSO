@@ -33,6 +33,16 @@ internal abstract class IncrementalHashAlgorithm : IChecksumAlgorithm
     /// <inheritdoc />
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
+        if (string.IsNullOrWhiteSpace(format))
+        {
+            format = "x";
+        }
+
+        if (format != "x" && format != "X")
+        {
+            throw new FormatException("Valid values for format are \"x\" and \"X\"");
+        }
+
         var bytes = this.hash.GetCurrentHash();
         return format == "x" ? Convert.ToHexStringLower(bytes) : Convert.ToHexString(bytes);
     }

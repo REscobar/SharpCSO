@@ -3,6 +3,8 @@
 
 namespace SharpCSO.Checksums;
 
+using SharpCSO.Checksums.Algorithms;
+
 /// <summary>
 /// Provides methods to configure the <see cref="ChecksumOptions"/>.
 /// </summary>
@@ -40,6 +42,9 @@ public sealed class ChecksumOptionsBuilder
     public ChecksumOptionsBuilder AddChecksum(ChecksumAlgorithmFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(factory.Create);
+        ArgumentException.ThrowIfNullOrWhiteSpace(factory.Name);
+
         this.checksums[factory.Name] = factory; // adding the same algorithm twice is a no-op
         return this;
     }
@@ -135,6 +140,7 @@ public sealed class ChecksumOptionsBuilder
     public ChecksumOptionsBuilder AddDefaultHashes()
     {
         return this.AddCrc32()
+            .AddAdler32()
             .AddMd5()
             .AddXxHash3()
             .AddXxHash32()
@@ -169,6 +175,11 @@ public sealed class ChecksumOptionsBuilder
     public ChecksumOptionsBuilder WithFormatSpecifier(string format)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
+        if (format != "x" && format != "X")
+        {
+            throw new ArgumentException("Valid values for format are \"x\" and \"X\"", nameof(format));
+        }
+
         this.formatSpecifier = format;
         return this;
     }

@@ -10,6 +10,7 @@ using System.IO.Pipelines;
 using System.Numerics;
 using System.Threading.Channels;
 using CHDSharp;
+using SharpCSO.CHD;
 using SharpCSO.Checksums;
 using SharpCSO.Compression;
 using SharpCSO.Decompression;
@@ -313,7 +314,10 @@ internal class Program
 
     private static async Task<IInput> OpenInput(FileInfo file, CommandLineOptions o, CancellationToken cancellationToken, FileOptions fileOptions = FileOptions.Asynchronous | FileOptions.SequentialScan)
     {
-        var factory = new InputFactoryBuilder().AddFormat<CisoInputFormat>().AddFormat<ChdInputFormat>().Build();
+        var factory = new InputFactoryBuilder()
+            .AddFormat<CisoInputFormat>()
+            .AddFormat<ZisoInputFormat>()
+            .AddFormat<ChdInputFormat>().Build();
         var streamOptions = new FileStreamOptions
         {
             Mode = FileMode.Open,

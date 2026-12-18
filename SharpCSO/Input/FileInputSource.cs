@@ -41,9 +41,9 @@ public sealed class FileInputSource : IInputSource
         return await s.ReadAtLeastAsync(destination, destination.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
     }
 
-    public bool TryGetPath(out string? p)
+    public bool TryGetPath(out string? path)
     {
-        p = this.path;
+        path = this.path;
         return true;
     }
 

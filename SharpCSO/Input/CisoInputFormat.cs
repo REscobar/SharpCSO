@@ -7,20 +7,29 @@ using System;
 
 public sealed class CisoInputFormat : IInputFormat
 {
-    public string Name => "CISO/ZISO";
+    public string Name => "CISO";
     public int HeaderSize => 4;
 
-    public bool IsMatch(ReadOnlySpan<byte> header) => header.StartsWith("CISO"u8) || header.StartsWith("ZISO"u8);
+    public bool IsMatch(ReadOnlySpan<byte> header) => header.StartsWith("CISO"u8);
 
-    public async Task<bool> CanOpenAsync(IInputSource source, CancellationToken cancellationToken)
+    public async Task<bool> CanOpenAsync(IInputSource source, CancellationToken ct)
     {
-        return (await source.GetLengthAsync(cancellationToken).ConfigureAwait(false)) != null;
+        return (await source.GetLengthAsync(ct).ConfigureAwait(false)) != null;
     }
 
     public async ValueTask<IInput> OpenAsync(IInputSource source, CancellationToken ct)
     {
         var stream = await source.OpenReadAsync(ct).ConfigureAwait(false);
         var length = await source.GetLengthAsync(ct).ConfigureAwait(false) ?? throw new NotSupportedException("Input requires length");
+        try
+        {
+
         return await CsoZsoInput.CreateAsync(stream, length, false, ct).ConfigureAwait(false);
+        }
+        catch 
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 }

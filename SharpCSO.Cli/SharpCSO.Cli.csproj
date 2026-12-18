@@ -1,37 +1,41 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <PublishAot>true</PublishAot>
-    <InvariantGlobalization>true</InvariantGlobalization>
-	  <GenerateDocumentationFile>true</GenerateDocumentationFile>
-  </PropertyGroup>
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<PublishAot>true</PublishAot>
+		<InvariantGlobalization>true</InvariantGlobalization>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <None Remove="stylecop.json" />
-  </ItemGroup>
+	<ItemGroup>
+		<None Remove="stylecop.json" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <AdditionalFiles Include="stylecop.json" />
-  </ItemGroup>
+	<ItemGroup>
+		<AdditionalFiles Include="stylecop.json" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="CHDSharp" Version="1.7.5" />
-    <PackageReference Include="StyleCop.Analyzers" Version="1.3.180">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="System.CommandLine" Version="3.0.1" />
-  </ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="CHDSharp" Version="1.7.5" />
+		<PackageReference Include="StyleCop.Analyzers" Version="1.3.180">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="System.CommandLine" Version="3.0.1" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\SharpCSO.SharpCompress\SharpCSO.SharpCompress.csproj" />
-    <ProjectReference Include="..\SharpCSO.SharpZipLib\SharpCSO.SharpZipLib.csproj" />
-    <ProjectReference Include="..\SharpCSO.Zopfli\SharpCSO.Zopfli.csproj" />
-    <ProjectReference Include="..\SharpCSO\SharpCSO.csproj" />
-  </ItemGroup>
-
+	<ItemGroup>
+		<ProjectReference Include="..\SharpCSO.CHD\SharpCSO.CHD.csproj" />
+		<ProjectReference Include="..\SharpCSO.SharpCompress\SharpCSO.SharpCompress.csproj" />
+		<ProjectReference Include="..\SharpCSO.SharpZipLib\SharpCSO.SharpZipLib.csproj" />
+		<ProjectReference Include="..\SharpCSO.Zopfli\SharpCSO.Zopfli.csproj" />
+		<ProjectReference Include="..\SharpCSO\SharpCSO.csproj" />
+	</ItemGroup>
+	
+	<ItemGroup>
+		<InternalsVisibleTo Include="SharpCSO.Tests" />
+	</ItemGroup>
 </Project>

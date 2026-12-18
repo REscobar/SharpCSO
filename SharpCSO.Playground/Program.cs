@@ -1,41 +1,63 @@
-﻿
-using SharpCSO.File;
+﻿using DiscUtils.Iso9660;
+using SharpCSO.Files;
+using System.Buffers;
 using System.Diagnostics;
 
 CsoFile file = await GetFile(args);
 
-var block16 = file.ReadBlock(2);
-file = await GetFile(args);
-StartsWith(block16);
-file = await GetFile(args);
-block16 = await file.ReadBlockAsync(2, default);
-StartsWith(block16);
-file = await GetFile(args);
-block16 = await file.ReadSectorAsync(16, default);
-StartsWith(block16);
-file = await GetFile(args);
-block16 = file.ReadSector(16);
-StartsWith(block16);
-file = await GetFile(args);
-StartsWith(block16);
+//var block16 = file.ReadBlock(2);
+//file = await GetFile(args);
+//StartsWith(block16);
+//file = await GetFile(args);
+//block16 = await file.ReadBlockAsync(2, default);
+//StartsWith(block16);
+//file = await GetFile(args);
+//block16 = await file.ReadSectorAsync(16, default);
+//StartsWith(block16);
+//file = await GetFile(args);
+//block16 = file.ReadSector(16);
+//StartsWith(block16);
+//file = await GetFile(args);
+//StartsWith(block16);
 
-var str = await file.OpenRandomAccessStream(true, default);
-var outFile = File.Create("r:\\temp\\test.iso", 65536);
 Stopwatch sw = Stopwatch.StartNew();
-await str.CopyToAsync(outFile, 65536);
-outFile.Dispose();
+using var str = await file.OpenRandomAccessStream(false, default);
+//using var str = new FileStream(@"R:\Temp\ULUS10277_SHARP_CH.iso", FileMode.Open, FileAccess.Read);
+using var reader = new CDReader(str, false, false);
+await EnumerateDirectory(reader, "\\");
 Console.WriteLine(sw.Elapsed);
 
-var random = await file.OpenRandomAccessStream(true, default);
+//var outFile = File.Create("r:\\temp\\test.iso", 65536);
+//Stopwatch sw = Stopwatch.StartNew();
+//await str.CopyToAsync(outFile, 65536);
+//outFile.Dispose();
+//Console.WriteLine(sw.Elapsed);
 
-random.Seek(16 * 2048, SeekOrigin.Begin);
-random.Read(block16);
-StartsWith(block16);
-random.Seek(16 * 2048, SeekOrigin.Begin);
-random.Read(block16.AsSpan());
-StartsWith(block16);
+//var random = await file.OpenRandomAccessStream(true, default);
 
+//random.Seek(16 * 2048, SeekOrigin.Begin);
+//random.Read(block16);
+//StartsWith(block16);
+//random.Seek(16 * 2048, SeekOrigin.Begin);
+//random.Read(block16.AsSpan());
+//StartsWith(block16);
 
+async Task EnumerateDirectory(CDReader reader, string dir)
+{
+    foreach (var file in reader.GetFiles(dir))
+    {
+        Console.WriteLine($"File: {file}");
+        using var f = reader.OpenFile(file, FileMode.Open, FileAccess.Read);
+        using var mem = MemoryPool<byte>.Shared.Rent(1024 * 32);
+        await f.ReadAtLeastAsync(mem.Memory, mem.Memory.Length, throwOnEndOfStream:false);
+    }
+
+    foreach (var dirName in reader.GetDirectories(dir))
+    {
+        Console.WriteLine($"Dir : {dirName}");
+        await EnumerateDirectory(reader, dirName);
+    }
+}
 
 void StartsWith(byte[] bytes)
 {

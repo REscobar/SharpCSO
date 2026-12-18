@@ -9,6 +9,7 @@ namespace SharpCSO.Decompression;
 /// <param name="CurrentSize">The current size of the decompressed data.</param>
 /// <param name="BytesProcessed">The current amount bytes processed from the input data.</param>
 /// <param name="TotalBytes">The total length of the input data.</param>
+/// <param name="BlocksStoredRaw">The current amount of blocks stored raw on the input data.</param>
 /// <param name="BlocksProcessed">The current number of blocks processed of the input data.</param>
 /// <param name="TotalBlocks">The total number of blocks of the input data.</param>
 /// <param name="Elapsed">Total elapsed time for the current operation.</param>
@@ -16,6 +17,7 @@ public sealed record DecompressionProgress(
     ulong CurrentSize,
     ulong BytesProcessed,
     ulong TotalBytes,
+    int BlocksStoredRaw,
     uint BlocksProcessed,
     int TotalBlocks,
     TimeSpan Elapsed)

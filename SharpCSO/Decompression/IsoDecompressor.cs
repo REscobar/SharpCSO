@@ -58,6 +58,11 @@ public static class IsoDecompressor
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
     public static async Task<DecompressionSummary> DecompressAsync(Stream input, long inputLength, Stream output, DecompressionOptions options, IProgress<DecompressionProgress>? progress, CancellationToken cancellationToken)
     {
+        if (options.WorkerCount <= 0)
+        {
+            throw new InvalidDataException($"Worker count {options.WorkerCount} must be higher than 0");
+        }
+
         Stopwatch sw = Stopwatch.StartNew();
         var header = await ReadHeaderAsync(input, cancellationToken).ConfigureAwait(false);
 
@@ -131,26 +136,34 @@ public static class IsoDecompressor
         }
 
         uint count = 1;
-        ulong longCount = count;
+        ulong longCount = 0UL;
         var totalBytes = header.TotalBytes;
         var uintBlockSize = header.BlockSize;
+        var blocksStoredRaw = 0;
 
         try
         {
 #pragma warning disable CC009 // Loop should check for cancellation
             await foreach (var item in decompressStage.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                await output.WriteAsync(item.Data.Memory.Slice(0, blockSize), cancellationToken).ConfigureAwait(false);
+                var lengthToWrite = unchecked((int)Math.Min((ulong)item.Length, totalBytes - longCount));
+                await output.WriteAsync(item.Data.Memory.Slice(0, lengthToWrite), cancellationToken).ConfigureAwait(false);
                 item.Data.Dispose();
-                longCount = count++;
+                count++;
+                longCount += (ulong)item.Length;
+                if (!item.WasCompressed)
+                {
+                    blocksStoredRaw++;
+                }
+
                 if (progress is not null && stopwatch.Elapsed - lastReport >= ReportInterval)
                 {
                     lastReport = stopwatch.Elapsed;
-                    progress?.Report(new DecompressionProgress(longCount * uintBlockSize, longCount * uintBlockSize, totalBytes, count, index.Length - 1, lastReport));
+                    progress?.Report(new DecompressionProgress(longCount, longCount, totalBytes, blocksStoredRaw, count, index.Length - 1, lastReport));
                 }
             }
 
-            progress?.Report(new DecompressionProgress(longCount * uintBlockSize, longCount * uintBlockSize, totalBytes, count, index.Length - 1, stopwatch.Elapsed));
+            progress?.Report(new DecompressionProgress(longCount, longCount, totalBytes, blocksStoredRaw, count, index.Length - 1, stopwatch.Elapsed));
         }
         finally
         {
@@ -192,7 +205,7 @@ public static class IsoDecompressor
 
                         try
                         {
-                            await sectorsChannel.Writer.WriteAsync(new CompressedBlock(buffer, length, i, isCompressed, blockSize), cancellationToken).ConfigureAwait(false);
+                            await sectorsChannel.Writer.WriteAsync(new CompressedBlock(buffer, length, isCompressed, blockSize), cancellationToken).ConfigureAwait(false);
                         }
                         catch
                         {
@@ -340,9 +353,15 @@ public static class IsoDecompressor
         {
             for (int i = 0; i < index.Length; i++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
                 index[i] = BinaryPrimitives.ReverseEndianness(source[i]);
             }
+        }
+
+        var offestOfEnd = OffsetOf(index[^1], header.Align);
+
+        if (offestOfEnd > (ulong)fileSize)
+        {
+            throw new InvalidDataException($"End offset {offestOfEnd:N0} is past the end of the file ({fileSize:N0} bytes). The file may be truncated.");
         }
 
         return index;
@@ -438,13 +457,13 @@ public static class IsoDecompressor
 
         try
         {
-            using var inputStream = new MemoryOwnerStream(compressedBlock.CompressedData.Memory);
+            using var inputStream = new MemoryOwnerStream(compressedBlock.CompressedData, compressedBlock.Length);
             using var deflate = new DeflateStream(inputStream, CompressionMode.Decompress);
             outputBuffer = MemoryPool<byte>.Shared.Rent(compressedBlock.BlockSize);
-            await deflate.ReadAtLeastAsync(outputBuffer.Memory, compressedBlock.BlockSize, true, cancellationToken).ConfigureAwait(false);
+            var read = await deflate.ReadAtLeastAsync(outputBuffer.Memory, compressedBlock.BlockSize, false, cancellationToken).ConfigureAwait(false);
             var result = outputBuffer;
             outputBuffer = null;
-            return new(result, compressedBlock.BlockSize);
+            return new(result, read);// compressedBlock.BlockSize);
         }
         finally
         {
@@ -496,6 +515,5 @@ public static class IsoDecompressor
 
     internal readonly record struct UncompressedBlock(IMemoryOwner<byte> Data, int Length, bool WasCompressed = true);
 
-    internal record CompressedBlock(IMemoryOwner<byte> CompressedData, int Length, int Index, bool IsCompressed, int BlockSize);
-
+    internal record CompressedBlock(IMemoryOwner<byte> CompressedData, int Length, bool IsCompressed, int BlockSize);
 }

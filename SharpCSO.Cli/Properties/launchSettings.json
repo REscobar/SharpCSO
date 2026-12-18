@@ -9,7 +9,7 @@
     },
     "comp": {
       "commandName": "Project",
-      "commandLineArgs": "\"R:\\Temp\\drac.zso\" --format=cso --fast --measure"
+      "commandLineArgs": "\"E:\\temp\\TestData\\ISO\\BBBDvd.iso\" --format=cso -o=r:\\temp\\bdvd.cso --block=16384"
     },
     "checksum": {
       "commandName": "Project",
@@ -33,7 +33,7 @@
     },
     "checsumdog": {
       "commandName": "Project",
-      "commandLineArgs": "\"R:\\Temp\\dwa.zso\"  --hashall"
+      "commandLineArgs": "r:\\temp\\dwa.zso --hashall"
     }
   }
 }

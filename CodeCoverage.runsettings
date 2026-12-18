@@ -1,0 +1,47 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+	<DataCollectionRunSettings>
+		<DataCollectors>
+			<DataCollector friendlyName="Code Coverage"
+						   uri="datacollector://Microsoft/CodeCoverage/2.0"
+						   assemblyQualifiedName="Microsoft.VisualStudio.Coverage.DynamicCoverageDataCollector, Microsoft.VisualStudio.TraceCollector, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+				<Configuration>
+					<CodeCoverage>
+						<ModulePaths>
+							<Include>
+								<ModulePath>.*\SharpCSO\.dll$</ModulePath>
+								<ModulePath>.*\SharpCSO\.CHD\.dll$</ModulePath>
+								<ModulePath>.*\SharpCSO\.SharpCompress\.dll$</ModulePath>
+								<ModulePath>.*\SharpCSO\.SharpZipLib\.dll$</ModulePath>
+								<ModulePath>.*\SharpCSO\.Cli\.dll$</ModulePath>
+							</Include>
+							<!--<Exclude>
+								<ModulePath>.*\.test.dll</ModulePath>
+								<ModulePath>.*\Testcontainers.dll</ModulePath>
+								<ModulePath>.*\xunit.*.dll</ModulePath>
+							</Exclude>-->
+						</ModulePaths>
+						<Functions>
+							<Exclude>
+								<Function>^SharpCSO\.Input\.ReplayStream\..*</Function>
+								<Function>^SharpCSO\.Compression\.PooledBufferWriteStream\..*</Function>
+								<Function>^SharpCSO\.Compression\.CompressorDescriptor\.set_.*</Function>
+								<Function>^SharpCSO\.Compression\.CompressorDescriptor\.\.ctor*</Function>
+								<Function>^SharpCSO\.Compression\.FinalOutputProgress\.set_.*</Function>
+								<Function>^SharpCSO\.Compression\.FinalOutputProgress\.\.ctor*</Function>
+								<Function>^SharpCSO\.Decompression\.IsoDecompressor\.CompressedBlock\.\.ctor*</Function>
+								<Function>^SharpCSO\.Decompression\.IsoDecompressor\.CompressedBlock\.set_.*</Function>
+								<Function>^SharpCSO\.Decompression\.IsoDecompressor\.UncompressedBlock\.\.ctor*</Function>
+								<Function>^SharpCSO\.Decompression\.IsoDecompressor\.UncompressedBlock\.set_.*</Function>
+							</Exclude>
+						</Functions>
+						<UseVerifiableInstrumentation>True</UseVerifiableInstrumentation>
+						<AllowLowIntegrityProcesses>True</AllowLowIntegrityProcesses>
+						<CollectFromChildProcesses>True</CollectFromChildProcesses>
+						<CollectAspDotNet>False</CollectAspDotNet>
+					</CodeCoverage>
+				</Configuration>
+			</DataCollector>
+		</DataCollectors>
+	</DataCollectionRunSettings>
+</RunSettings>

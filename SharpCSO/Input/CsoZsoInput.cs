@@ -21,7 +21,7 @@ public sealed class CsoZsoInput : IInput
     private readonly bool leaveOpen;
     private CsoHeader header;
     private bool disposed = false;
-
+    private uint[] index;
     private InputInfo info;
 
     private CsoZsoInput(Stream stream, long length, bool leaveOpen = false)
@@ -35,7 +35,22 @@ public sealed class CsoZsoInput : IInput
 
     public async Task<ChannelReader<StreamedInputData>> GetChannelReaderAsync(InputOptions options, CancellationToken cancellationToken)
     {
-        uint[] index = await ReadIndexAsync(this.stream, this.header, this.length, cancellationToken).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(this.disposed, this);
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.BlockSize < 2048)
+        {
+            throw new ArgumentException($"Block size value {options.BlockSize} is below minimun of 2048", nameof(options));
+        }
+
+        if (options.WorkerCount < 1)
+        {
+            throw new ArgumentException($"Worker count value {options.WorkerCount} is not higher than 1", nameof(options));
+        }
+
+        if (options.RequestedCapacity < 1)
+        {
+            throw new ArgumentException($"Requested capacity value {options.WorkerCount} is not higher than 1", nameof(options));
+        }
 
         var shift = this.header.Align;
         var inputBlockSize = Convert.ToInt32(this.header.BlockSize);
@@ -47,7 +62,7 @@ public sealed class CsoZsoInput : IInput
             FullMode = BoundedChannelFullMode.Wait,
         });
 
-        Task sectorTask = FillBlocksChannel(this.stream, index, sectorsChannel, this.header, cancellationToken);
+        Task sectorTask = FillBlocksChannel(this.stream, this.index, sectorsChannel, this.header, cancellationToken);
         ChannelReader<UncompressedBlock> decompressStage;
         if (this.header.Magic == CisoMagic)
         {
@@ -59,6 +74,30 @@ public sealed class CsoZsoInput : IInput
         }
 
         return this.ResizeBlocks(decompressStage, options.BlockSize, options.RequestedCapacity, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        await this.DisposeAsyncCore().ConfigureAwait(false);
+        this.Dispose(disposing: false);   // release unmanaged resources only
+        GC.SuppressFinalize(this);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        this.Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    public static async Task<CsoZsoInput> CreateAsync(Stream stream, long length, bool leaveOpen = false, CancellationToken cancellationToken = default)
+    {
+        var res = new CsoZsoInput(stream, length, leaveOpen);
+
+        await res.InitAsync(length, cancellationToken).ConfigureAwait(false);
+
+        return res;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CC009:Loop should check for cancellation", Justification = "Hot path")]
@@ -79,7 +118,8 @@ public sealed class CsoZsoInput : IInput
             {
                 IMemoryOwner<byte>? buffer = null;
                 var filled = 0;
-
+                var bytesSoFar = 0L;
+                var uncompressedLength = this.info.UncompressedLength;
                 try
                 {
                     while (await input.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
@@ -89,15 +129,19 @@ public sealed class CsoZsoInput : IInput
                             var owner = chunk.Data;
                             try
                             {
+                                var chunkSize = unchecked((int)Math.Min(chunk.Length, uncompressedLength - bytesSoFar));
+
                                 // Zero-copy fast path: chunk is already a full block.
-                                if (filled == 0 && chunk.Length == blockSize)
+                                if (filled == 0 && chunkSize == blockSize)
                                 {
-                                    await output.Writer.WriteAsync(new(owner, blockSize), cancellationToken).ConfigureAwait(false);
+                                    bytesSoFar += chunkSize;
+                                    await output.Writer.WriteAsync(new(owner, chunkSize), cancellationToken).ConfigureAwait(false);
                                     owner = null!;
                                     continue;
                                 }
 
-                                var src = owner.Memory.Slice(0, chunk.Length);
+                                var src = owner.Memory.Slice(0, chunkSize);
+                                bytesSoFar += chunkSize;
 
                                 while (!src.IsEmpty)
                                 {
@@ -142,30 +186,6 @@ public sealed class CsoZsoInput : IInput
         return output.Reader;
     }
 
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        await this.DisposeAsyncCore().ConfigureAwait(false);
-        this.Dispose(disposing: false);   // release unmanaged resources only
-        GC.SuppressFinalize(this);
-    }
-
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        this.Dispose(disposing: true);
-        GC.SuppressFinalize(this);
-    }
-
-    public static async Task<CsoZsoInput> CreateAsync(Stream stream, long length, bool leaveOpen = false, CancellationToken cancellationToken = default)
-    {
-        var res = new CsoZsoInput(stream, length, leaveOpen);
-
-        await res.InitAsync(length, cancellationToken).ConfigureAwait(false);
-
-        return res;
-    }
-
     private async ValueTask DisposeAsyncCore()
     {
         if (this.disposed)
@@ -197,6 +217,39 @@ public sealed class CsoZsoInput : IInput
     private async Task InitAsync(long fileLength, CancellationToken cancellationToken)
     {
         this.header = await ReadHeaderAsync(this.stream, cancellationToken).ConfigureAwait(false);
+        if (this.header.Magic != CisoMagic && this.header.Magic != ZisoMagic)
+        {
+            throw new InvalidDataException($"Stream data has unknown magic value of {this.header.Magic}.");
+        }
+
+        if (
+           this.header.Version > 1 ||
+           this.header.HeaderSize > 24 ||
+           this.header.Align > 31 ||
+           this.header.TotalBytes > long.MaxValue ||
+           this.header.TotalBytes % IsoSectorSize != 0 ||
+           this.header.BlockSize == 0 ||
+           this.header.BlockSize > MaxBlockSize ||
+           this.header.BlockSize % IsoSectorSize != 0)
+        {
+            throw new InvalidDataException($"Stream data has invalid header data");
+        }
+
+        var blockCount = (long)((this.header.TotalBytes + this.header.BlockSize - 1) / this.header.BlockSize);
+
+        if (blockCount >= fileLength / 4 || blockCount > int.MaxValue - 1)
+        {
+            throw new InvalidDataException($"Stream has invalid length");
+        }
+
+        int indexBytesSize = checked((int)(blockCount + 1) * 4);
+        if (this.header.HeaderSize + indexBytesSize > fileLength)
+        {
+            throw new InvalidDataException($"Stream has invalid length");
+        }
+
+        this.index = await ReadIndexAsync(this.stream, this.header, fileLength, cancellationToken).ConfigureAwait(false);
+
         this.info = new InputInfo(this.header.Magic == 0x4F534943 ? "CISO" : "ZISO", true, fileLength, (long)this.header.TotalBytes);
     }
 }

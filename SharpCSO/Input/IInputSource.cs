@@ -9,8 +9,12 @@ using System.Diagnostics.CodeAnalysis;
 public interface IInputSource
 {
     string DisplayName { get; }
+
     ValueTask<long?> GetLengthAsync(CancellationToken ct);
+
     ValueTask<Stream> OpenReadAsync(CancellationToken ct);
+
     ValueTask<int> ReadHeaderAsync(Memory<byte> destination, CancellationToken ct);
+
     bool TryGetPath([NotNullWhen(true)] out string? path);
 }

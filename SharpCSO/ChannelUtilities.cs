@@ -38,6 +38,7 @@ internal class ChannelUtilities
             {
                 try
                 {
+                    ct.ThrowIfCancellationRequested();
                     long k = 0;
                     await foreach (var item in input.ReadAllAsync(ct).ConfigureAwait(false))
                     {
@@ -56,8 +57,7 @@ internal class ChannelUtilities
                         c.Writer.Complete(ex);
                     }
                 }
-            },
-            ct);
+            });
 
         // Workers: each processes its own lane sequentially
         for (int w = 0; w < workers; w++)
@@ -68,6 +68,7 @@ internal class ChannelUtilities
                 {
                     try
                     {
+                        ct.ThrowIfCancellationRequested();
                         await foreach (var item in ins[lane].Reader.ReadAllAsync(ct).ConfigureAwait(false))
                         {
                             await outs[lane].Writer.WriteAsync(await map(item, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
@@ -79,8 +80,7 @@ internal class ChannelUtilities
                     {
                         outs[lane].Writer.Complete(ex);
                     }
-                },
-                ct);
+                });
         }
 
         // Merger: read lanes in the same round-robin order
@@ -89,6 +89,7 @@ internal class ChannelUtilities
             {
                 try
                 {
+                    ct.ThrowIfCancellationRequested();
                     long k = 0;
                     while (true)
                     {
@@ -109,8 +110,7 @@ internal class ChannelUtilities
                 {
                     result.Writer.Complete(ex);
                 }
-            },
-            ct);
+            });
 
         return result.Reader;
     }

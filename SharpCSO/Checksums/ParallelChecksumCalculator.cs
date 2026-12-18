@@ -10,7 +10,7 @@ using System.Diagnostics;
 using System.Threading.Channels;
 using SharpCSO.Input;
 
-internal class ParallelChecksumCalculator : ChecksumCalculatorBase
+internal class ParallelChecksumCalculator : IChecksumCalculatorBase
 {
     private const int BlockSize = 131072;
     private static readonly TimeSpan ReportInterval = TimeSpan.FromMilliseconds(100);
@@ -24,18 +24,17 @@ internal class ParallelChecksumCalculator : ChecksumCalculatorBase
     private int blocksProcessed = 0;
 
     public ParallelChecksumCalculator(IInput input, Stopwatch stopwatch, IProgress<ChecksumProgress>? progress, int queueDepth = 32)
-        : base(input)
     {
         this.input = input;
         this.stopwatch = stopwatch;
         this.progress = progress;
         this.queueDepth = queueDepth;
         this.inputLength = (ulong)input.Info.UncompressedLength;
-        this.sectorCount = (int)input.Info.UncompressedLength;
+        this.sectorCount = Convert.ToInt32(Math.Ceiling((double)input.Info.UncompressedLength / BlockSize));
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CC009:Loop should check for cancellation", Justification = "Small loop.")]
-    internal override async Task<ChecksumSummary> CalculateChecksumAsync(ChecksumOptions options, CancellationToken cancellationToken)
+    public async Task<ChecksumSummary> CalculateChecksumAsync(ChecksumOptions options, CancellationToken cancellationToken)
     {
         var blockReader = await this.input.GetChannelReaderAsync(new InputOptions { BlockSize = BlockSize, WorkerCount = options.WorkerCount, RequestedCapacity = options.WorkerCount * 4 }, cancellationToken).ConfigureAwait(false);
         var algorithmsDict = options.Checksums.ToDictionary(k => k.Key, v => v.Value.Create());
@@ -44,64 +43,74 @@ internal class ParallelChecksumCalculator : ChecksumCalculatorBase
         var lastReport = TimeSpan.Zero;
 
         var algorithms = algorithmsDict.ToArray();
-        for (int i = 0; i < algorithms.Length; i++)
+        try
         {
-            var channel = Channel.CreateBounded<Chunk>(new BoundedChannelOptions(this.queueDepth)
+            for (int i = 0; i < algorithms.Length; i++)
             {
-                SingleReader = true,
-                SingleWriter = true,
-                FullMode = BoundedChannelFullMode.Wait,
-            });
-            channels[i] = channel;
-
-            var algorithm = algorithms[i].Value;
-            workers[i] = Task.Run(async () =>
-            {
-                while (await channel.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+                var channel = Channel.CreateBounded<Chunk>(new BoundedChannelOptions(this.queueDepth)
                 {
-                    while (channel.Reader.TryRead(out var chunk))
-                    {
-                        algorithm.Append(chunk.Data.SectorData.Memory.Span.Slice(0, chunk.Data.Length));
-                        Release(chunk);
-                    }
-                }
-            });
-        }
+                    SingleReader = true,
+                    SingleWriter = true,
+                    FullMode = BoundedChannelFullMode.Wait,
+                });
+                channels[i] = channel;
 
-        await foreach (var item in blockReader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var chunk = new Chunk(item, channels.Length);
+                var algorithm = algorithms[i].Value;
+                workers[i] = Task.Run(async () =>
+                {
+                    while (await channel.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        while (channel.Reader.TryRead(out var chunk))
+                        {
+                            algorithm.Append(chunk.Data.SectorData.Memory.Span.Slice(0, chunk.Data.Length));
+                            Release(chunk);
+                        }
+                    }
+                });
+            }
+
+            await foreach (var item in blockReader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var chunk = new Chunk(item, channels.Length);
+
+                foreach (var channel in channels)
+                {
+                    await channel.Writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                }
+
+                this.bytesProcessed += (ulong)item.Length;
+                this.blocksProcessed++;
+                if (this.progress is not null && this.stopwatch.Elapsed - lastReport >= ReportInterval)
+                {
+                    lastReport = this.stopwatch.Elapsed;
+                    this.progress.Report(new ChecksumProgress(this.bytesProcessed, this.inputLength, this.blocksProcessed, this.sectorCount, lastReport));
+                }
+            }
 
             foreach (var channel in channels)
             {
-                await channel.Writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                channel.Writer.TryComplete();
             }
 
-            this.bytesProcessed += BlockSize;
-            this.blocksProcessed++;
-            if (this.progress is not null && this.stopwatch.Elapsed - lastReport >= ReportInterval)
+            await Task.WhenAll(workers).ConfigureAwait(false);
+            this.progress?.Report(new ChecksumProgress(this.bytesProcessed, this.inputLength, this.blocksProcessed, this.sectorCount, this.stopwatch.Elapsed));
+
+            var hashes = algorithms.ToDictionary(k => k.Key, v => v.Value.ToString(options.FormatSpecifier, null)).AsReadOnly();
+
+            return new ChecksumSummary
             {
-                lastReport = this.stopwatch.Elapsed;
-                this.progress.Report(new ChecksumProgress(this.bytesProcessed, this.inputLength, this.blocksProcessed, this.sectorCount, lastReport));
+                Results = hashes,
+                TotalOperationDuration = this.stopwatch.Elapsed,
+            };
+        }
+        finally
+        {
+            foreach (var item in algorithms)
+            {
+                item.Value.Dispose();
             }
         }
-
-        foreach (var channel in channels)
-        {
-            channel.Writer.TryComplete();
-        }
-
-        await Task.WhenAll(workers).ConfigureAwait(false);
-        this.progress?.Report(new ChecksumProgress(this.bytesProcessed, this.inputLength, this.blocksProcessed, this.sectorCount, this.stopwatch.Elapsed));
-
-        var hashes = algorithms.ToDictionary(k => k.Key, v => v.Value.ToString("x", null)).AsReadOnly();
-
-        return new ChecksumSummary
-        {
-            Results = hashes,
-            TotalOperationDuration = this.stopwatch.Elapsed,
-        };
     }
 
     private static void Release(Chunk chunk)

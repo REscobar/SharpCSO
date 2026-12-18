@@ -24,27 +24,37 @@ public class Checksum
     /// <returns>A dictionary containing an entry for each of the algorithms used.</returns>
     public static async Task<ChecksumSummary> ComputeChecksumAsync(IInput input, ChecksumOptions options, IProgress<ChecksumProgress>? progress, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.Checksums.Count < 1)
+        {
+            throw new ArgumentException("At least one checksum algorithm is required.", nameof(options));
+        }
+
+        if (options.WorkerCount < 1)
+        {
+            throw new ArgumentException($"Worker count {options.WorkerCount} must be at least one or higher", nameof(options));
+        }
+
         var stopwatch = Stopwatch.StartNew();
 
-        var algorithmsDict = options.Checksums.ToDictionary(k => k.Key, v => v.Value.Create());
+        using var exCancellation = new CancellationTokenSource();
+        using var lct = CancellationTokenSource.CreateLinkedTokenSource(exCancellation.Token, cancellationToken);
         try
         {
-            ChecksumCalculatorBase checksumCalculator = algorithmsDict.Count == 1
+            IChecksumCalculatorBase checksumCalculator = options.Checksums.Count == 1
                 ? new ChecksumCalculator(input, stopwatch, progress)
                 : options.WorkerCount > 1
                     ? new ParallelChecksumCalculator(input, stopwatch, progress)
                     : new SerialChecksumCalculator(input, stopwatch, progress);
 
-            await using var _ = checksumCalculator.ConfigureAwait(false);
-
-            return await checksumCalculator.CalculateChecksumAsync(options, cancellationToken).ConfigureAwait(false);
+            return await checksumCalculator.CalculateChecksumAsync(options, lct.Token).ConfigureAwait(false);
         }
-        finally
+        catch
         {
-            foreach (var item in algorithmsDict.Values)
-            {
-                item.Dispose();
-            }
+            exCancellation.Cancel();
+            throw;
         }
     }
 }

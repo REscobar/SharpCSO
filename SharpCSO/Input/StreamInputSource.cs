@@ -8,6 +8,8 @@ using System;
 public sealed class StreamInputSource : IInputSource
 {
     private readonly Stream stream;
+    private ReplayStream? replayStream = null;
+    bool opened = false;
 
     public StreamInputSource(Stream stream, string name = "stream")
     {
@@ -16,32 +18,59 @@ public sealed class StreamInputSource : IInputSource
     }
 
     public string DisplayName { get; }
-    public long Length => this.stream.Length;
 
     public ValueTask<long?> GetLengthAsync(CancellationToken ct)
     {
         return ValueTask.FromResult<long?>(this.stream.CanSeek ? this.stream.Length : null);
     }
 
-    public Stream OpenRead()
+    public async ValueTask<Stream> OpenReadAsync(CancellationToken ct)
     {
-        this.stream.Position = 0;
-        return this.stream;
-    } // shared; caller must not dispose
+        if (this.opened)
+        {
+            throw new InvalidOperationException("The stream can only be opened once");
+        }
 
-    public ValueTask<Stream> OpenReadAsync(CancellationToken ct)
-    {
-        throw new NotImplementedException();
+        this.opened = true;
+
+        if (this.replayStream == null)
+        {
+            this.replayStream = await ReplayStream.CreateAsync(this.stream, 0, false, ct).ConfigureAwait(false);
+        }
+
+        return this.replayStream;
     }
 
-    public ValueTask<int> ReadHeaderAsync(Memory<byte> destination, CancellationToken ct)
+    public async ValueTask<int> ReadHeaderAsync(Memory<byte> destination, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        if (this.opened)
+        {
+            throw new InvalidOperationException("The stream can only be opened once");
+        }
+
+        if (this.replayStream != null)
+        {
+            if (this.replayStream.Header.Length == destination.Length)
+            {
+                this.replayStream.Header.CopyTo(destination);
+
+                return this.replayStream.Header.Length;
+            }
+            else
+            {
+                throw new InvalidOperationException("Header length cannot be read a second time with a different size.");
+            }
+        }
+
+        this.replayStream = await ReplayStream.CreateAsync(this.stream, destination.Length, false, ct).ConfigureAwait(false);
+        this.replayStream.Header.CopyTo(destination);
+
+        return this.replayStream.Header.Length;
     }
 
-    public bool TryGetPath(out string? p)
+    public bool TryGetPath(out string? path)
     {
-        p = null;
+        path = null;
         return false;
     }
 }

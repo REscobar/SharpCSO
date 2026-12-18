@@ -12,17 +12,22 @@ internal class TempFile : ITempFile
     private bool disposed = false;
     private FileStream? innerStream;
 
-    public ValueTask<Stream> CreateStreamAsync(CompressorOptions options)
+    public async ValueTask<Stream> CreateStreamAsync(CompressorOptions options)
     {
         var tempPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp");
+        if (this.innerStream != null)
+        {
+            await this.innerStream.DisposeAsync().ConfigureAwait(false);
+        }
+
         this.innerStream = new FileStream(
             tempPath,
             FileMode.Create,
             FileAccess.ReadWrite,
             FileShare.None,
             1024 * 64 * options.WorkerCount,
-            useAsync: true);
-        return ValueTask.FromResult<Stream>(this.innerStream);
+            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        return this.innerStream;
     }
 
     /// <inheritdoc/>
@@ -44,12 +49,6 @@ internal class TempFile : ITempFile
     {
         if (this.innerStream is not null)
         {
-            try
-            {
-                System.IO.File.Delete(this.innerStream.Name);
-            }
-            catch { }
-
             await this.innerStream.DisposeAsync().ConfigureAwait(false);
 
             this.innerStream = null;
@@ -65,11 +64,6 @@ internal class TempFile : ITempFile
 
         if (disposing)
         {
-            try
-            {
-                System.IO.File.Delete(this.innerStream?.Name!);
-            }
-            catch { }
             this.innerStream?.Dispose();
         }
 

@@ -8,7 +8,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using SharpCSO.Input;
 
-internal class ChecksumCalculator : ChecksumCalculatorBase
+internal class ChecksumCalculator : IChecksumCalculatorBase
 {
     private const int BlockSize = 131072;
     private static readonly TimeSpan ReportInterval = TimeSpan.FromMilliseconds(100);
@@ -22,21 +22,20 @@ internal class ChecksumCalculator : ChecksumCalculatorBase
     private int blocksProcessed = 0;
 
     public ChecksumCalculator(IInput input, Stopwatch stopwatch, IProgress<ChecksumProgress>? progress)
-        : base(input)
     {
         this.input = input;
         this.stopwatch = stopwatch;
         this.progress = progress;
         this.inputLength = (ulong)input.Info.UncompressedLength;
-        this.sectorCount = (int)input.Info.UncompressedLength / BlockSize;
+        this.sectorCount = Convert.ToInt32(Math.Ceiling((double)input.Info.UncompressedLength / BlockSize));
     }
 
-    internal override async Task<ChecksumSummary> CalculateChecksumAsync(ChecksumOptions options, CancellationToken cancellationToken)
+    public async Task<ChecksumSummary> CalculateChecksumAsync(ChecksumOptions options, CancellationToken cancellationToken)
     {
         var blockReader = await this.input.GetChannelReaderAsync(new InputOptions { BlockSize = BlockSize, WorkerCount = options.WorkerCount, RequestedCapacity = options.WorkerCount * 4 }, cancellationToken).ConfigureAwait(false);
         var algorithms = options.Checksums.ToDictionary(k => k.Key, v => v.Value.Create());
         var cheksum = algorithms.First();
-        var checksumAlgorithm = cheksum.Value;
+        using var checksumAlgorithm = cheksum.Value;
         var key = cheksum.Key;
 
         while (await blockReader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
@@ -45,7 +44,7 @@ internal class ChecksumCalculator : ChecksumCalculatorBase
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 checksumAlgorithm.Append(item.SectorData.Memory.Span.Slice(0, item.Length));
-                this.bytesProcessed += BlockSize;
+                this.bytesProcessed += (ulong)item.Length;
                 this.blocksProcessed++;
 
                 if (this.progress is not null && this.stopwatch.Elapsed - this.lastReport >= ReportInterval)

@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="DiscUtils.Iso9660" Version="0.16.13" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SharpCSO\SharpCSO.csproj" />
   </ItemGroup>
 

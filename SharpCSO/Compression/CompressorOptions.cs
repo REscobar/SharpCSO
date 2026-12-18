@@ -84,4 +84,30 @@ public record CompressorOptions
     /// <returns>A list of compressors.</returns>
     public IEnumerable<CompressorDescriptor> GetCompressors(CompressionAlgorithm algorithm)
         => this.Compressors.Where(c => c.Algorithm == algorithm);
+
+    public void Validate()
+    {
+        if (!Enum.IsDefined(this.Format))
+        {
+            throw new ArgumentException($"Unknown format {this.Format}.", nameof(this.Format));
+        }
+
+        if (this.Compressors.Length == 0)
+        {
+            throw new ArgumentException("At least a compressor must be specified");
+        }
+
+        var invalid = this.Compressors.Where(c => !IsAllowed(this.Format, c.Algorithm)).ToArray();
+        if (invalid.Length > 0)
+        {
+            throw new InvalidOperationException($"Format {this.Format} does not support these compressors: {string.Join(", ", invalid.Select(c => $"{c.Key} ({c.Algorithm})"))}.");
+        }
+    }
+
+    private static bool IsAllowed(IsoCompressionFormat format, CompressionAlgorithm algorithm) => format switch
+    {
+        IsoCompressionFormat.CSO => algorithm == CompressionAlgorithm.Deflate,
+        IsoCompressionFormat.ZSO => algorithm == CompressionAlgorithm.Lz4,
+        _ => false,
+    };
 }

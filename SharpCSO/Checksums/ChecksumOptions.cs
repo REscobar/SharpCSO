@@ -18,7 +18,7 @@ public class ChecksumOptions
     /// <summary>
     /// Gets the factorires used to instantiate the algorithms.
     /// </summary>
-    public IReadOnlyDictionary<string, ChecksumAlgorithmFactory> Checksums { get; init; } = new Dictionary<string, ChecksumAlgorithmFactory>();
+    public IReadOnlyDictionary<string, ChecksumAlgorithmFactory> Checksums { get; init; } = new Dictionary<string, ChecksumAlgorithmFactory>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets the format specifier used to format the checksum string.

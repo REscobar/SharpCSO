@@ -5,6 +5,7 @@ namespace SharpCSO.Input;
 
 using System;
 using System.Buffers;
+using System.Drawing;
 using System.Threading.Channels;
 
 public class StreamInput : IInput
@@ -40,6 +41,22 @@ public class StreamInput : IInput
 
     public Task<ChannelReader<StreamedInputData>> GetChannelReaderAsync(InputOptions options, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(this.disposed, this);
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.BlockSize < 2048)
+        {
+            throw new ArgumentException($"Block size value {options.BlockSize} is below minimun of 2048", nameof(options));
+        }
+
+        if (options.WorkerCount < 1)
+        {
+            throw new ArgumentException($"Worker count value {options.WorkerCount} is not higher than 1", nameof(options));
+        }
+
+        if (options.RequestedCapacity < 1)
+        {
+            throw new ArgumentException($"Requested capacity value {options.WorkerCount} is not higher than 1", nameof(options));
+        }
 
         int totalBlocks = checked((int)((this.length + options.BlockSize - 1) / options.BlockSize));
         Channel<StreamedInputData> blocksChannel = Channel.CreateBounded<StreamedInputData>(new BoundedChannelOptions(options.RequestedCapacity)
@@ -92,8 +109,7 @@ public class StreamInput : IInput
                 {
                     blocksChannel.Writer.Complete(ex);
                 }
-            },
-            cancellationToken);
+            });
 
         return Task.FromResult(blocksChannel.Reader);
     }

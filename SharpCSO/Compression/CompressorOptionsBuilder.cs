@@ -131,7 +131,7 @@ public sealed class CompressorOptionsBuilder
     /// <returns>The <see cref="CompressorOptionsBuilder"/> to chain additional calls.</returns>
     public CompressorOptionsBuilder RemoveLz4()
     {
-        return this.RemoveCompressor("lz4");
+        return this.RemoveCompressor("Lz4");
     }
 
     /// <summary>
@@ -140,7 +140,7 @@ public sealed class CompressorOptionsBuilder
     /// <returns>The <see cref="CompressorOptionsBuilder"/> to chain additional calls.</returns>
     public CompressorOptionsBuilder RemoveLz4Brute()
     {
-        return this.RemoveCompressor("lz4Brute");
+        return this.RemoveCompressor("Lz4Brute");
     }
 
     /// <summary>
@@ -429,9 +429,7 @@ public sealed class CompressorOptionsBuilder
             throw new InvalidOperationException("At least one compressor must be registered. Call AddCompressor, AddLz4, AddDeflateCompressor (or one of the AddDeflate*Strategy methods) before Build().");
         }
 
-        this.ValidateFormatCompatibility();
-
-        return new CompressorOptions
+        var options = new CompressorOptions
         {
             BlockSize = this.blockSize,
             CompressionLevel = this.compressionLevel,
@@ -441,14 +439,11 @@ public sealed class CompressorOptionsBuilder
             StoredUncompressedThresholdPercent = this.storedUncompressedThresholdPercent,
             TempFileProvider = this.tempFileProvider,
         };
-    }
 
-    private static bool IsAllowed(IsoCompressionFormat format, CompressionAlgorithm algorithm) => format switch
-    {
-        IsoCompressionFormat.CSO => algorithm == CompressionAlgorithm.Deflate,
-        IsoCompressionFormat.ZSO => algorithm == CompressionAlgorithm.Lz4,
-        _ => false,
-    };
+        options.Validate();
+
+        return options;
+    }
 
     private static string DeflateKey(ZLibCompressionStrategy strategy) => $"Deflate:{strategy}";
 
@@ -459,16 +454,6 @@ public sealed class CompressorOptionsBuilder
             ArgumentNullException.ThrowIfNull(e);
             ArgumentException.ThrowIfNullOrWhiteSpace(e.Key);
             ArgumentNullException.ThrowIfNull(e.Compress);
-        }
-    }
-
-    private void ValidateFormatCompatibility()
-    {
-        var invalid = this.compressors.Where(c => !IsAllowed(this.format, c.Algorithm)).ToArray();
-        if (invalid.Length > 0)
-        {
-            throw new InvalidOperationException(
-                $"Format {this.format} does not support these compressors: {string.Join(", ", invalid.Select(c => $"{c.Key} ({c.Algorithm})"))}.");
         }
     }
 }
