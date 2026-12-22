@@ -26,7 +26,7 @@ public static class IsoCompressor
     /// <param name="output">The stream to write the compressed output.</param>
     /// <param name="options">The compression options.</param>
     /// <param name="progress">The optional object used to report progress.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param> 
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that represents the asynchronous compress operation.</returns>
     /// <exception cref="ArgumentException">Invalid input, output or options.</exception>
     public static async Task<CompressionSummary> CompressAsync(
@@ -177,8 +177,8 @@ public static class IsoCompressor
         await foreach (var block in compressedStage.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bytesProcessed += block.Input.Length;
             var blockDataMemory = block.Data.Memory;
+            var inputLength = unchecked((int)Math.Min(block.Input.Length, isoLength - bytesProcessed));
 
             int compressedLength = blockDataMemory.Length;
 
@@ -198,7 +198,7 @@ public static class IsoCompressor
                 compressedLength += padding;
             }
 
-            bool storeRaw = compressedLength + compressedThreshold >= block.Input.Length;
+            bool storeRaw = compressedLength + compressedThreshold >= inputLength;
 
             if (storeRaw)
             {
@@ -213,6 +213,7 @@ public static class IsoCompressor
                 await PadAlignmentAsync(output, align, cancellationToken).ConfigureAwait(false);
             }
 
+            bytesProcessed += inputLength;
             block.Dispose();
 
             if (progress is not null && elapsed.Elapsed - lastReport >= ReportInterval)

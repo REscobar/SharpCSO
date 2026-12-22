@@ -15,17 +15,21 @@ public sealed class NonSeekableInputSource : IInputSource
     public NonSeekableInputSource(Stream stream, string displayName = "stream", bool leaveOpen = false)
         => (this.stream, this.DisplayName, this.leaveOpen) = (stream, displayName, leaveOpen);
 
+    /// <inheritdoc/>
     public string DisplayName { get; }
 
+    /// <inheritdoc/>
     public bool TryGetPath(out string? path)
     {
         path = null;
         return false;
     }
 
+    /// <inheritdoc/>
     public ValueTask<long?> GetLengthAsync(CancellationToken ct)
         => ValueTask.FromResult<long?>(this.stream.CanSeek ? this.stream.Length : null);
 
+    /// <inheritdoc/>
     public async ValueTask<int> ReadHeaderAsync(Memory<byte> destination, CancellationToken ct)
     {
         if (Volatile.Read(ref this.opened) != 0)
@@ -46,6 +50,7 @@ public sealed class NonSeekableInputSource : IInputSource
         return count;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<Stream> OpenReadAsync(CancellationToken ct)
     {
         if (Interlocked.Exchange(ref this.opened, 1) != 0)

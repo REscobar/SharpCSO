@@ -95,10 +95,12 @@ public sealed class PooledBufferWriteStream : Stream
     protected override void Dispose(bool disposing)
     {
         // Only returns the array if it was never detached (i.e. on failure).
-        //byte[]? array = _buffer;
-        //_buffer = null;
-        //if (array is not null)
-        //    ArrayPool<byte>.Shared.Return(array);
+        byte[]? array = this.buffer;
+        this.buffer = null;
+        if (array is not null)
+        {
+            ArrayPool<byte>.Shared.Return(array);
+        }
 
         base.Dispose(disposing);
     }

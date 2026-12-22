@@ -9,7 +9,7 @@ public sealed class RandomAccessStreamTests : CsoTestBase
     {
         var image = Image(magic, blockSize, sectors: sectors);
         var cso = await OpenAsync(image, lru);
-        var stream = await cso.OpenRandomAccessStream(cancellationToken: Ct);
+        var stream = await cso.OpenRandomAccessStreamAsync(cancellationToken: Ct);
         Own(stream);
         return (image, stream);
     }
@@ -148,7 +148,7 @@ public sealed class RandomAccessStreamTests : CsoTestBase
     {
         var image = CsoBuilder.Build(IsoContent.Make(sectors: 5), "CISO", blockSize: 4096);     // 10240 bytes = 2.5 blocks
         var cso = await OpenAsync(image);
-        await using var stream = await cso.OpenRandomAccessStream(cancellationToken: Ct);
+        await using var stream = await cso.OpenRandomAccessStreamAsync(cancellationToken: Ct);
 
         var actual = await Assertions.ReadToEndAsync(stream, 3000, Ct);
 

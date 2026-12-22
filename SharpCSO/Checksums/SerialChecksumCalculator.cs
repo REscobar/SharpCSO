@@ -44,14 +44,15 @@ internal class SerialChecksumCalculator : IChecksumCalculatorBase
                     cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
+                        var lengthToWrite = unchecked((int)Math.Min((ulong)item.Length, this.inputLength - this.bytesProcessed));
 #pragma warning disable CC009 // Loop should check for cancellation
                         foreach (var alg in algorithms)
                         {
-                            alg.Value.Append(item.SectorData.Memory.Span.Slice(0, item.Length));
+                            alg.Value.Append(item.SectorData.Memory.Span.Slice(0, lengthToWrite));
                         }
 #pragma warning restore CC009 // Loop should check for cancellation
 
-                        this.bytesProcessed += (ulong)item.Length;
+                        this.bytesProcessed += (ulong)lengthToWrite;
                         this.blocksProcessed++;
                         if (this.progress is not null && this.stopwatch.Elapsed - this.lastReport >= ReportInterval)
                         {

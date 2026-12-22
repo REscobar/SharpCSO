@@ -76,7 +76,7 @@ public sealed class ChecksumComputeTests
     }
 
     [Fact]
-    public async Task Hashing_UsesOnlyTheDeliveredLength_NotTheRentedBufferSize()
+    public async Task Hashing_IgnoresBytesBeyondLength()
     {
         var content = MakeContent(sectors: 33);
         var input = new FakeInput(content, content.Length) { Padding = 64 };
@@ -408,6 +408,34 @@ public sealed class ChecksumComputeTests
         await Run(input, Options(), null, Ct);
 
         Assert.Equal(0, input.DisposeCalls);
+    }
+
+    [Theory]
+    [InlineData(513)]
+    [InlineData(4099)]
+    public async Task OddTail_HashesOnlyTheRealBytes_NotThePadding(int sectors)
+    {
+        var content = MakeContent(sectors);
+        var input = FakeInput.Of(content);
+
+        var summary = await Run(input, Options(), null, Ct);
+
+        long blockSize = input.ReceivedOptions!.BlockSize;
+        Assert.True(content.Length % blockSize != 0, "The fixture has no odd tail for this block size.");
+        foreach (var name in new[] { "MD5", "SHA-1", "SHA-256" })
+            Assert.Equal(Algo.Hex(Algo.Reference(name, content)), summary.Results[name]);
+    }
+
+    [Fact]
+    public async Task OddTail_ProgressNeverCountsPaddingAsData()
+    {
+        var content = MakeContent(sectors: 1025);
+        var progress = new RecordingProgress();
+
+        await Run(FakeInput.Of(content), Options(), progress, Ct);
+
+        Assert.All(progress.Reports, r => Assert.True(r.BytesProcessed <= r.TotalBytes, $"{r.BytesProcessed} of {r.TotalBytes}"));
+        Assert.Equal((ulong)content.Length, progress.Reports[^1].BytesProcessed);
     }
 
     // ---- Helpers ----------------------------------------------------------

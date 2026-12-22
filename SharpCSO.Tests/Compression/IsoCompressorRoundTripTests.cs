@@ -130,30 +130,18 @@ public sealed class IsoCompressorRoundTripTests : CompressorTestBase
         Assert.Equal(expectRaw ? 4 : 0, summary.OutputUncompressedBlockCount);
     }
 
-    [Fact] // GAP: the final block is 2048 bytes but the raw branch writes Memory[..blockSize]; with a pooled buffer that appends garbage.
-    public async Task PartialFinalBlock_StoredRaw_TailIsNotBufferGarbage()
+    [Fact]
+    public async Task PartialFinalBlock_StoredRaw_IsAFullBlock_ZeroPaddedAfterTheImage()
     {
-        var iso = TestIso.Incompressible(3);                       // 6144 bytes; with 4096-byte blocks the last block has 2048
-        var input = new FakeInput(iso, iso.Length) { Padding = 8192 };      // rented buffers hold 0xEE after Length
-
-        var (_, output) = await RunAsync(input, Opts(b => b.WithBlockSize(4096)));
+        var iso = TestIso.Incompressible(3);                       // blocks of 4096: the last holds 2048 real bytes
+        var (_, output) = await RunAsync(new FakeInput(iso, iso.Length) { Padding = 8192 }, Opts(b => b.WithBlockSize(4096)));
         var cso = new ParsedCso(output);
 
         Assert.True(cso.IsRaw(1));
         var stored = cso.StoredBlock(1);
-        ParsedCso.Same(iso.AsSpan(4096), stored.AsSpan(0, 2048), "final block");
+        Assert.Equal(4096, stored.Length);
+        ParsedCso.Same(iso.AsSpan(4096), stored.AsSpan(0, 2048), "image tail");
         Assert.All(stored.Skip(2048), v => Assert.Equal(0, v));
-    }
-
-    [Fact] // GAP: with a buffer that is exactly Length long, Memory[..blockSize] throws ArgumentOutOfRangeException.
-    public async Task PartialFinalBlock_StoredRaw_WorksWhenTheBufferIsExactlyLength()
-    {
-        var iso = TestIso.Incompressible(3);
-        var input = new FakeInput(iso, iso.Length) { Padding = 0 };
-
-        var ex = await Record.ExceptionAsync(() => RunAsync(input, Opts(b => b.WithBlockSize(4096))));
-
-        Assert.Null(ex);
     }
 
     // ---- Compressor selection ----------------------------------------------

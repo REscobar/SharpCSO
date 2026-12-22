@@ -62,19 +62,19 @@ internal sealed class FakeInput : IInput
                 if (FailAfterBlocks >= 0 && index == FailAfterBlocks)
                     throw Failure ?? new InvalidOperationException("Injected input failure.");
 
-                int size = (int)Math.Min(options.BlockSize, length - offset);
-                var owner = new TrackingMemoryOwner(size, Padding);
+                int data = (int)Math.Min(options.BlockSize, length - offset);
+                var owner = new TrackingMemoryOwner(options.BlockSize, Padding);   // zero-filled, so the tail of the last block is already the required padding
                 Owners.Enqueue(owner);
 
                 if (content is not null)
-                    content.AsSpan((int)offset, size).CopyTo(owner.Memory.Span);
+                    content.AsSpan((int)offset, data).CopyTo(owner.Memory.Span);
 
                 if (DelayPerBlock > TimeSpan.Zero) await Task.Delay(DelayPerBlock, ct);
 
-                try { await writer.WriteAsync(new StreamedInputData(owner, size), ct); }
-                catch { owner.Dispose(); throw; }                // a well-behaved producer never leaks an unwritten block
+                try { await writer.WriteAsync(new StreamedInputData(owner, options.BlockSize), ct); }   // always a full block
+                catch { owner.Dispose(); throw; }
 
-                offset += size;
+                offset += data;
                 index++;
             }
 

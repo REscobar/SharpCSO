@@ -51,7 +51,7 @@ public sealed class CompressorCorpusTests : CompressorTestBase
 
                 // Decode with an independent reader and compare as a stream against the reference.
                 var cso = await CsoFile.OpenAsync(path, cancellationToken: Ct);
-                await using var decoded = await cso.OpenForwardOnlyStream(workers, leaveOpen: false, Ct);
+                await using var decoded = await cso.OpenForwardOnlyStreamAsync(workers, leaveOpen: false, Ct);
                 await AssertMatchesReferenceAsync(decoded, testCase.ReferencePath, 1 << 17, $"{testCase.Name} [{format}, {blockSize}, {workers}]", Ct);
             }
             finally { File.Delete(path); }

@@ -15,7 +15,7 @@ internal static class SharpCompressCompressor
     {
         using var output = new PooledBufferWriteStream(data.Length + 64);
 
-        using (var deflate = new DeflateStream(output, CompressionMode.Compress, level: ScaleToDeflateLevel(options.CompressionLevel)))
+        using (var deflate = new DeflateStream(output, CompressionMode.Compress, level: ScaleToDeflateLevel(options.CompressionLevel), leaveOpen: true))
         {
             deflate.Strategy = strategy;
             deflate.Write(data.SectorData.Memory.Span[..data.Length]);

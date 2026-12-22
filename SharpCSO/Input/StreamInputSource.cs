@@ -17,13 +17,16 @@ public sealed class StreamInputSource : IInputSource
         this.DisplayName = name;
     }
 
+    /// <inheritdoc/>
     public string DisplayName { get; }
 
+    /// <inheritdoc/>
     public ValueTask<long?> GetLengthAsync(CancellationToken ct)
     {
         return ValueTask.FromResult<long?>(this.stream.CanSeek ? this.stream.Length : null);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<Stream> OpenReadAsync(CancellationToken ct)
     {
         if (this.opened)
@@ -41,6 +44,7 @@ public sealed class StreamInputSource : IInputSource
         return this.replayStream;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<int> ReadHeaderAsync(Memory<byte> destination, CancellationToken ct)
     {
         if (this.opened)
@@ -68,6 +72,7 @@ public sealed class StreamInputSource : IInputSource
         return this.replayStream.Header.Length;
     }
 
+    /// <inheritdoc/>
     public bool TryGetPath(out string? path)
     {
         path = null;

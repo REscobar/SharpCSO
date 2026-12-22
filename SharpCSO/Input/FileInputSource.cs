@@ -21,18 +21,22 @@ public sealed class FileInputSource : IInputSource
         this.options = options;
     }
 
+    /// <inheritdoc/>
     public string DisplayName => Path.GetFileName(this.path);
 
+    /// <inheritdoc/>
     public ValueTask<long?> GetLengthAsync(CancellationToken ct)
     {
         return ValueTask.FromResult<long?>(new FileInfo(this.path).Length);
     }
 
+    /// <inheritdoc/>
     public ValueTask<Stream> OpenReadAsync(CancellationToken ct)
     {
         return ValueTask.FromResult<Stream>(new FileStream(this.path, this.options));
     }
 
+    /// <inheritdoc/>
     public async ValueTask<int> ReadHeaderAsync(Memory<byte> destination, CancellationToken ct)
     {
         var s = await this.OpenReadAsync(ct).ConfigureAwait(false);
@@ -41,6 +45,7 @@ public sealed class FileInputSource : IInputSource
         return await s.ReadAtLeastAsync(destination, destination.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public bool TryGetPath(out string? path)
     {
         path = this.path;

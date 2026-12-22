@@ -192,7 +192,8 @@ public class ChdInput : IInput
 
                     if (filled > 0 && buffer is not null)
                     {
-                        await output.Writer.WriteAsync(new(buffer, filled), cancellationToken).ConfigureAwait(false);
+                        buffer.Memory.Span[filled..blockSize].Clear();
+                        await output.Writer.WriteAsync(new(buffer, blockSize), cancellationToken).ConfigureAwait(false);
                         buffer = null;
                     }
 
@@ -241,7 +242,7 @@ public class ChdInput : IInput
             var hunkSize = Convert.ToInt32(chdFile.HunkBytes);
 
             var source = FromEnumerable(UintRange(count), cancellationToken);
-            var read = OrderedStage(source, (index, ct) => ReadDvd(index, hunkSize, chdFile, ct), workerCount, workerCount * 2, cancellationToken);
+            var read = OrderedStage(source, (index, ct) => ReadDvd(index, hunkSize, chdFile, ct), workerCount, options.RequestedCapacity, cancellationToken);
 
             return read;
         }
@@ -255,7 +256,7 @@ public class ChdInput : IInput
 
             var source = FromEnumerable(UintRange(count), cancellationToken);
 
-            var read = OrderedStage(source, (index, ct) => ReadCd(index, Convert.ToInt32(chdFile.HunkBytes), frameSize, unitSize, framesPerHunk, chdFile, ct), workerCount, workerCount * 2, cancellationToken);
+            var read = OrderedStage(source, (index, ct) => ReadCd(index, Convert.ToInt32(chdFile.HunkBytes), frameSize, unitSize, framesPerHunk, chdFile, ct), workerCount, options.RequestedCapacity, cancellationToken);
 
             return read;
         }
@@ -320,6 +321,7 @@ public class ChdInput : IInput
             {
                 try
                 {
+                    ct.ThrowIfCancellationRequested();
                     foreach (var item in source)
                     {
                         await ch.Writer.WriteAsync(item, ct);
@@ -331,8 +333,7 @@ public class ChdInput : IInput
                 {
                     ch.Writer.Complete(ex);
                 }
-            },
-            ct);
+            });
         return ch.Reader;
     }
 
@@ -385,8 +386,7 @@ public class ChdInput : IInput
                         c.Writer.Complete(ex);
                     }
                 }
-            },
-            ct);
+            });
 
         // Workers: each processes its own lane sequentially
         for (int w = 0; w < workers; w++)
@@ -408,8 +408,7 @@ public class ChdInput : IInput
                     {
                         outs[lane].Writer.Complete(ex);
                     }
-                },
-                ct);
+                });
         }
 
         // Merger: read lanes in the same round-robin order
@@ -438,8 +437,7 @@ public class ChdInput : IInput
                 {
                     result.Writer.Complete(ex);
                 }
-            },
-            ct);
+            });
 
         return result.Reader;
     }

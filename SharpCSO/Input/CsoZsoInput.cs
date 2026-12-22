@@ -31,8 +31,19 @@ public sealed class CsoZsoInput : IInput
         this.leaveOpen = leaveOpen;
     }
 
+    /// <inheritdoc/>
     public InputInfo Info => this.info;
 
+    public static async Task<CsoZsoInput> CreateAsync(Stream stream, long length, bool leaveOpen = false, CancellationToken cancellationToken = default)
+    {
+        var res = new CsoZsoInput(stream, length, leaveOpen);
+
+        await res.InitAsync(length, cancellationToken).ConfigureAwait(false);
+
+        return res;
+    }
+
+    /// <inheritdoc/>
     public async Task<ChannelReader<StreamedInputData>> GetChannelReaderAsync(InputOptions options, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
@@ -89,15 +100,6 @@ public sealed class CsoZsoInput : IInput
     {
         this.Dispose(disposing: true);
         GC.SuppressFinalize(this);
-    }
-
-    public static async Task<CsoZsoInput> CreateAsync(Stream stream, long length, bool leaveOpen = false, CancellationToken cancellationToken = default)
-    {
-        var res = new CsoZsoInput(stream, length, leaveOpen);
-
-        await res.InitAsync(length, cancellationToken).ConfigureAwait(false);
-
-        return res;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CC009:Loop should check for cancellation", Justification = "Hot path")]
@@ -169,7 +171,8 @@ public sealed class CsoZsoInput : IInput
 
                     if (filled > 0 && buffer is not null)
                     {
-                        await output.Writer.WriteAsync(new(buffer, filled), cancellationToken).ConfigureAwait(false);
+                        buffer.Memory.Span[filled..blockSize].Clear();
+                        await output.Writer.WriteAsync(new(buffer, blockSize), cancellationToken).ConfigureAwait(false);
                         buffer = null;
                     }
 

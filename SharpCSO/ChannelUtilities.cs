@@ -7,6 +7,8 @@ using System.Threading.Channels;
 
 internal class ChannelUtilities
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CC009:Loop should check for cancellation", Justification = "Small loops")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2016:Forward the 'CancellationToken' parameter to methods", Justification = "By design.")]
     internal static ChannelReader<TOut> OrderedStage<TIn, TOut>(
         ChannelReader<TIn> input,
         Func<TIn, CancellationToken, ValueTask<TOut>> map,

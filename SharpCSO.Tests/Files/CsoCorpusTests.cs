@@ -70,7 +70,7 @@ public sealed class CsoCorpusTests : CsoTestBase
             var cso = await CsoFile.OpenAsync(testCase.InputPath, cancellationToken: cts.Token);
             Own(cso);
 
-            await using var stream = await cso.OpenRandomAccessStream(cancellationToken: cts.Token);
+            await using var stream = await cso.OpenRandomAccessStreamAsync(cancellationToken: cts.Token);
 
             await AssertMatchesReferenceAsync(stream, testCase.ReferencePath, 1 << 20, $"{testCase.Name} (random access)", cts.Token);
         }
@@ -87,7 +87,7 @@ public sealed class CsoCorpusTests : CsoTestBase
             var cso = await CsoFile.OpenAsync(testCase.InputPath, cancellationToken: cts.Token);
             Own(cso);
 
-            await using var stream = await cso.OpenForwardOnlyStream(workers, cancellationToken: cts.Token);
+            await using var stream = await cso.OpenForwardOnlyStreamAsync(workers, cancellationToken: cts.Token);
 
             await AssertMatchesReferenceAsync(stream, testCase.ReferencePath, 1 << 20, $"{testCase.Name} (forward only, {workers} workers)", cts.Token);
         }

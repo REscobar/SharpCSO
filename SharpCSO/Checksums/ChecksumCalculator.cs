@@ -43,8 +43,9 @@ internal class ChecksumCalculator : IChecksumCalculatorBase
             while (blockReader.TryRead(out var item))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                checksumAlgorithm.Append(item.SectorData.Memory.Span.Slice(0, item.Length));
-                this.bytesProcessed += (ulong)item.Length;
+                var lengthToWrite = unchecked((int)Math.Min((ulong)item.Length, this.inputLength - this.bytesProcessed));
+                checksumAlgorithm.Append(item.SectorData.Memory.Span.Slice(0, lengthToWrite));
+                this.bytesProcessed += (ulong)lengthToWrite;
                 this.blocksProcessed++;
 
                 if (this.progress is not null && this.stopwatch.Elapsed - this.lastReport >= ReportInterval)

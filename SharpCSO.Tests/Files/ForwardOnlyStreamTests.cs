@@ -25,7 +25,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
         var cso = await OpenAsync(image);
         using var cts = WithTimeout();
 
-        await using var stream = await cso.OpenForwardOnlyStream(workers, cancellationToken: cts.Token);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(workers, cancellationToken: cts.Token);
 
         var result = await Assertions.ReadToEndAsync(stream, 10_000, cts.Token);
         Assertions.SameBytes(image.Iso, result, $"workers={workers}");
@@ -35,7 +35,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     public async Task Seek_AndPositionSet_AreNotSupported()
     {
         var cso = await OpenAsync(Image());
-        await using var stream = await cso.OpenForwardOnlyStream(1, cancellationToken: Ct);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(1, cancellationToken: Ct);
 
         Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
         Assert.Throws<NotSupportedException>(() => stream.Position = 0);
@@ -46,7 +46,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     public async Task Position_CountsTheBytesRead()
     {
         var cso = await OpenAsync(Image());
-        await using var stream = await cso.OpenForwardOnlyStream(1, cancellationToken: Ct);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(1, cancellationToken: Ct);
 
         Assert.Equal(0, stream.Position);
         await stream.ReadExactlyAsync(new byte[3000], Ct);
@@ -65,7 +65,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
         {
             var cso = await CsoFile.OpenAsync(path, cancellationToken: Ct);
             Own(cso);
-            await using var stream = await cso.OpenForwardOnlyStream(2, cancellationToken: cts.Token);
+            await using var stream = await cso.OpenForwardOnlyStreamAsync(2, cancellationToken: cts.Token);
 
             await Assertions.ReadToEndAsync(stream, 8192, cts.Token);
         });
@@ -77,7 +77,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     {
         var image = CsoBuilder.Build(IsoContent.Make(sectors: 8192), "CISO", 4096);          // 16 MiB: far beyond the pipe's buffering
         var (cso, path) = await OpenWithPathAsync(image);
-        var stream = await cso.OpenForwardOnlyStream(4, leaveOpen: false, Ct);
+        var stream = await cso.OpenForwardOnlyStreamAsync(4, leaveOpen: false, Ct);
 
         await stream.ReadExactlyAsync(new byte[4096], Ct);
 
@@ -91,7 +91,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     {
         var image = CsoBuilder.Build(IsoContent.Make(sectors: 8192), "CISO", 4096);
         var (cso, path) = await OpenWithPathAsync(image);
-        CsoStream stream = await cso.OpenForwardOnlyStream(4, leaveOpen: false, Ct);
+        CsoStream stream = await cso.OpenForwardOnlyStreamAsync(4, leaveOpen: false, Ct);
         await stream.ReadExactlyAsync(new byte[4096], Ct);
 
         stream.Dispose();
@@ -106,7 +106,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     {
         var image = CsoBuilder.Build(IsoContent.Make(sectors: 8192), "CISO", 4096);
         var cso = await OpenAsync(image);
-        var stream = await cso.OpenForwardOnlyStream(4, leaveOpen: true, Ct);
+        var stream = await cso.OpenForwardOnlyStreamAsync(4, leaveOpen: true, Ct);
         await stream.ReadExactlyAsync(new byte[4096], Ct);
         await stream.DisposeAsync();
 
@@ -121,7 +121,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     public async Task Position_CountsReadsThroughEveryOverload()
     {
         var cso = await OpenAsync(Image("CISO", 4096, sectors: 128));
-        await using var stream = await cso.OpenForwardOnlyStream(2, cancellationToken: Ct);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(2, cancellationToken: Ct);
 
         stream.Read(new byte[100], 0, 100);                                   // byte[] sync
         stream.Read(new byte[200].AsSpan());                                  // Span sync
@@ -136,7 +136,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     public async Task Position_ReadThenCopy_EndsAtTheLength()
     {
         var cso = await OpenAsync(Image("CISO", 4096, sectors: 128));
-        await using var stream = await cso.OpenForwardOnlyStream(2, cancellationToken: Ct);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(2, cancellationToken: Ct);
         await stream.ReadExactlyAsync(new byte[1234], Ct);
 
         await stream.CopyToAsync(Stream.Null, 4096, Ct);
@@ -149,7 +149,7 @@ public sealed class ForwardOnlyStreamTests : CsoTestBase
     {
         var image = CsoBuilder.Build(IsoContent.Make(sectors: 8192), "CISO", 4096);
         var cso = await OpenAsync(image);
-        await using var stream = await cso.OpenForwardOnlyStream(2, cancellationToken: Ct);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(2, cancellationToken: Ct);
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
 

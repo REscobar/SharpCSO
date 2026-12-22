@@ -29,11 +29,11 @@
     },
     "compdog": {
       "commandName": "Project",
-      "commandLineArgs": "\"X:\\ROMS\\PS2\\Dynasty Warriors 6 (USA).chd\" --format=zso -o=r:\\temp\\dwa.zso"
+      "commandLineArgs": "\"X:\\ROMS\\PS2\\Activision Anthology (USA).chd\" --format=zso -o=r:\\temp\\dwa.zso --block=65536"
     },
     "checsumdog": {
       "commandName": "Project",
-      "commandLineArgs": "r:\\temp\\dwa.zso --hashall"
+      "commandLineArgs": "r:\\temp\\dwa.zso --crc --adler32 --threads=1"
     }
   }
 }

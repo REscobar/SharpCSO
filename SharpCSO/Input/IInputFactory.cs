@@ -5,5 +5,5 @@ namespace SharpCSO.Input;
 
 public interface IInputFactory
 {
-    ValueTask<IInput> CreateAsync(IInputSource source, CancellationToken ct);
+    ValueTask<IInput> CreateAsync(IInputSource source, CancellationToken cancellationToken);
 }

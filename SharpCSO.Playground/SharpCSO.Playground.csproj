@@ -12,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\SharpCSO.CHD\SharpCSO.CHD.csproj" />
     <ProjectReference Include="..\SharpCSO\SharpCSO.csproj" />
   </ItemGroup>
 

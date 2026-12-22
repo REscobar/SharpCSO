@@ -4,6 +4,7 @@
 namespace SharpCSO.Files;
 
 using System;
+using System.Collections.Immutable;
 
 /// <summary>
 /// Provides read-only sequencial access to the decompressed data.
@@ -18,7 +19,7 @@ public abstract class CsoStream : Stream
     /// <summary>
     /// Gets the block index of the file being accessed by this stream.
     /// </summary>
-    public uint[] Index { get; internal set; } = null!;
+    public ImmutableArray<uint> Index { get; internal set; }
 
     /// <inheritdoc />
     public override bool CanRead => true;

@@ -323,7 +323,7 @@ public sealed class CsoFileTests : CsoTestBase
     {
         var cso = await OpenAsync(Image());
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => cso.OpenForwardOnlyStream(workers, cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => cso.OpenForwardOnlyStreamAsync(workers, cancellationToken: Ct));
     }
 
     [Fact]
@@ -332,7 +332,7 @@ public sealed class CsoFileTests : CsoTestBase
         var image = Image("CISO", 4096);
         var cso = await OpenAsync(image);
 
-        await using var stream = await cso.OpenForwardOnlyStream(cancellationToken: Ct);
+        await using var stream = await cso.OpenForwardOnlyStreamAsync(cancellationToken: Ct);
 
         var result = await Assertions.ReadToEndAsync(stream, 8192, Ct);
         Assertions.SameBytes(image.Iso, result, "default workers");
@@ -343,8 +343,8 @@ public sealed class CsoFileTests : CsoTestBase
     {
         var cso = await OpenAsync(Image());
 
-        await using var random = await cso.OpenRandomAccessStream(cancellationToken: Ct);
-        await using var forward = await cso.OpenForwardOnlyStream(1, cancellationToken: Ct);
+        await using var random = await cso.OpenRandomAccessStreamAsync(cancellationToken: Ct);
+        await using var forward = await cso.OpenForwardOnlyStreamAsync(1, cancellationToken: Ct);
 
         Assert.True(random.CanSeek);
         Assert.False(forward.CanSeek);

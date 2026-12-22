@@ -56,8 +56,13 @@ public static class IsoDecompressor
     /// A block has a negative length or the stream ends before a block is fully read.
     /// </exception>
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
-    public static async Task<DecompressionSummary> DecompressAsync(Stream input, long inputLength, Stream output, DecompressionOptions options, IProgress<DecompressionProgress>? progress, CancellationToken cancellationToken)
+    public static async Task<DecompressionSummary> DecompressAsync(Stream input, long inputLength, Stream output, DecompressionOptions? options = null, IProgress<DecompressionProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        if (options == null)
+        {
+            options = new DecompressionOptions();
+        }
+
         if (options.WorkerCount <= 0)
         {
             throw new InvalidDataException($"Worker count {options.WorkerCount} must be higher than 0");
@@ -122,7 +127,8 @@ public static class IsoDecompressor
         });
         var shift = header.Align;
         var blockSize = Convert.ToInt32(header.BlockSize);
-        Task sectorTask = FillBlocksChannel(input, index, sectorsChannel, header, cancellationToken);
+        using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task sectorTask = FillBlocksChannel(input, index, sectorsChannel, header, cancellationTokenSource.Token);
 
         ChannelReader<UncompressedBlock> decompressStage;
 
@@ -167,11 +173,16 @@ public static class IsoDecompressor
         }
         finally
         {
+            cancellationTokenSource.Cancel(false);
             await sectorTask.ConfigureAwait(false);
-            while (decompressStage.TryRead(out var buffer))
+            try
             {
-                buffer.Data.Dispose();
+                while (decompressStage.TryRead(out var buffer))
+                {
+                    buffer.Data.Dispose();
+                }
             }
+            catch { }
 #pragma warning restore CC009 // Loop should check for cancellation
         }
 
@@ -205,7 +216,7 @@ public static class IsoDecompressor
 
                         try
                         {
-                            await sectorsChannel.Writer.WriteAsync(new CompressedBlock(buffer, length, isCompressed, blockSize), cancellationToken).ConfigureAwait(false);
+                            await sectorsChannel.Writer.WriteAsync(new CompressedBlock(buffer, length, isCompressed, blockSize, i), cancellationToken).ConfigureAwait(false);
                         }
                         catch
                         {
@@ -217,15 +228,14 @@ public static class IsoDecompressor
                             throw;
                         }
                     }
+
+                    sectorsChannel.Writer.Complete();
                 }
                 catch (Exception ex)
                 {
                     sectorsChannel.Writer.Complete(ex);
                 }
-
-                sectorsChannel.Writer.Complete();
-            },
-            cancellationToken);
+            });
     }
 
     internal static async Task<(IMemoryOwner<byte> Buffer, int Length, bool IsCompressed)> ReadBlockAsync(Stream input, uint[] index, byte shift, int i, CancellationToken cancellationToken)
@@ -388,7 +398,12 @@ public static class IsoDecompressor
         try
         {
             outputBuffer = MemoryPool<byte>.Shared.Rent(compressedBlock.BlockSize);
-            var succeeded = Lz4Block.TryDecompress(compressedBlock.CompressedData.Memory.Span.Slice(0, compressedBlock.Length), outputBuffer.Memory.Span, out var decoded);
+            var succeeded = Lz4Padded.TryDecompress(compressedBlock.CompressedData.Memory.Span.Slice(0, compressedBlock.Length), outputBuffer.Memory.Span.Slice(0, compressedBlock.BlockSize));
+            if (!succeeded)
+            {
+                throw new InvalidDataException($"Could not decompress Lz4 block at index {compressedBlock.BlockIndex}");
+            }
+
             var result = outputBuffer;
             outputBuffer = null;
             return ValueTask.FromResult(new UncompressedBlock(result, compressedBlock.BlockSize));
@@ -411,10 +426,15 @@ public static class IsoDecompressor
         try
         {
             outputBuffer = MemoryPool<byte>.Shared.Rent(compressedBlock.BlockSize);
-            var succeeded = Lz4Block.TryDecompress(compressedBlock.CompressedData.Memory.Span.Slice(0, compressedBlock.Length), outputBuffer.Memory.Span, out var decoded);
+            var succeeded = Lz4Padded.TryDecompress(compressedBlock.CompressedData.Memory.Span.Slice(0, compressedBlock.Length), outputBuffer.Memory.Span.Slice(0, compressedBlock.BlockSize));
+            if (!succeeded)
+            {
+                throw new InvalidDataException("Could not decompress Lz4 block");
+            }
+
             var result = outputBuffer;
             outputBuffer = null;
-            return new(result, decoded);
+            return new(result, compressedBlock.BlockSize);
         }
         finally
         {
@@ -515,5 +535,82 @@ public static class IsoDecompressor
 
     internal readonly record struct UncompressedBlock(IMemoryOwner<byte> Data, int Length, bool WasCompressed = true);
 
-    internal record CompressedBlock(IMemoryOwner<byte> CompressedData, int Length, bool IsCompressed, int BlockSize);
+    internal record CompressedBlock(IMemoryOwner<byte> CompressedData, int Length, bool IsCompressed, int BlockSize, int BlockIndex);
+
+    /// <summary>
+    /// See https://github.com/Evariops/ManagedCompressions/issues/93#issuecomment-7885525153
+    /// </summary>
+    private static class Lz4Padded
+    {
+        // Decodes a block whose content is exactly destination.Length bytes, from a source that may end with padding.
+        public static bool TryDecompress(ReadOnlySpan<byte> source, Span<byte> destination)
+        {
+            if (Lz4Block.TryDecompress(source, destination, out int written) && written == destination.Length)
+            {
+                return true; // no padding
+            }
+
+            int length = BlockLength(source, destination.Length);
+            return length >= 0 && Lz4Block.TryDecompress(source[..length], destination, out written) && written == destination.Length;
+        }
+
+        // Walks the sequences, copying nothing, until they add up to contentLength: the block's length, or -1.
+        private static int BlockLength(ReadOnlySpan<byte> source, int contentLength)
+        {
+            int ip = 0;
+            long op = 0;
+            while (ip < source.Length)
+            {
+                int token = source[ip++];
+                long literals = ReadLength(source, ref ip, token >> 4);
+                if (literals < 0 || literals > source.Length - ip)
+                {
+                    return -1;
+                }
+
+                ip += (int)literals;
+                op += literals;
+                if (op == contentLength)
+                {
+                    return ip; // the last sequence: literals only
+                }
+
+                if (source.Length - ip < 2)
+                {
+                    return -1;
+                }
+
+                ip += 2; // the match's offset
+                long match = ReadLength(source, ref ip, token & 15);
+                if (match < 0 || (op += match + 4) >= contentLength)
+                {
+                    return -1;
+                }
+            }
+
+            return -1;
+        }
+
+        private static long ReadLength(ReadOnlySpan<byte> source, ref int ip, int nibble)
+        {
+            long length = nibble;
+            if (nibble < 15)
+            {
+                return length;
+            }
+
+            int b;
+            do
+            {
+                if (ip >= source.Length)
+                {
+                    return -1;
+                }
+
+                length += b = source[ip++];
+            }
+            while (b == 255);
+            return length;
+        }
+    }
 }

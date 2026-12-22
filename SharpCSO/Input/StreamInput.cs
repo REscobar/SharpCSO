@@ -37,8 +37,10 @@ public class StreamInput : IInput
         this.info = new InputInfo("ISO", false, inputLength, inputLength);
     }
 
+    /// <inheritdoc/>
     public InputInfo Info => this.info;
 
+    /// <inheritdoc/>
     public Task<ChannelReader<StreamedInputData>> GetChannelReaderAsync(InputOptions options, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
@@ -88,8 +90,13 @@ public class StreamInput : IInput
                                 break;
                             }
 
+                            if (bytesRead != options.BlockSize)
+                            {
+                                sectorBuffer.Memory[bytesRead..options.BlockSize].Span.Clear();
+                            }
+
                             totalRead += bytesRead;
-                            await blocksChannel.Writer.WriteAsync(new(sectorBuffer, bytesRead), cancellationToken).ConfigureAwait(false);
+                            await blocksChannel.Writer.WriteAsync(new(sectorBuffer, options.BlockSize), cancellationToken).ConfigureAwait(false);
                         }
                         catch
                         {
@@ -101,6 +108,11 @@ public class StreamInput : IInput
                     if (totalRead % 2048 != 0)
                     {
                         throw new InvalidOperationException($"The stream length must be a factor of 2048, actual length was {totalRead}");
+                    }
+
+                    if (totalRead < this.info.UncompressedLength)
+                    {
+                        throw new InvalidOperationException($"The stream is truncated, actual length was {totalRead}");
                     }
 
                     blocksChannel.Writer.Complete();

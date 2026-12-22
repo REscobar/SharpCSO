@@ -7,5 +7,5 @@ public sealed class RandomAccessStreamContractTests : CsoStreamContractTests
     protected override bool ExpectsSeek => true;
 
     protected override Task<CsoStream> OpenStreamAsync(CsoFile cso, bool leaveOpen)
-        => cso.OpenRandomAccessStream(leaveOpen, Ct);
+        => cso.OpenRandomAccessStreamAsync(leaveOpen, Ct);
 }

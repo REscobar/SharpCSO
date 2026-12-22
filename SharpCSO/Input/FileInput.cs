@@ -27,8 +27,10 @@ public class FileInput : IInput
         this.info = this.streamInput.Info;
     }
 
+    /// <inheritdoc/>
     public InputInfo Info => this.info;
 
+    /// <inheritdoc/>
     public Task<ChannelReader<StreamedInputData>> GetChannelReaderAsync(InputOptions options, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);

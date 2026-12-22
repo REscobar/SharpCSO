@@ -25,6 +25,11 @@ public abstract class InputContractTests
 
     protected virtual CancellationToken Ct => TestContext.Current.CancellationToken;
     protected abstract ValueTask<IInput> OpenAsync(string inputPath, CancellationToken ct);
+    protected virtual IReadOnlyList<int> BlockSizeCandidates => [2048, 4096, 8192, 65536, 1 << 20, 1 << 22];   // override if an implementation restricts block sizes
+
+    private IEnumerable<(InputTestCase Case, int BlockSize)> OddTails()
+        => RequireCases().SelectMany(c => BlockSizeCandidates.Where(b => c.ReferenceLength % b != 0).Take(2).Select(b => (c, b)));
+
 
     // ---- helpers ----------------------------------------------------------
 
@@ -63,7 +68,7 @@ public abstract class InputContractTests
     /// Nothing is buffered beyond one block. Every item is disposed. Returns the number of blocks.
     /// </summary>
     protected static async Task<int> AssertMatchesReferenceAsync(
-        ChannelReader<StreamedInputData> reader, InputTestCase testCase, int? blockSize, string context, CancellationToken ct)
+     ChannelReader<StreamedInputData> reader, InputTestCase testCase, int blockSize, string context, CancellationToken ct)
     {
         await using var reference = new FileStream(testCase.ReferencePath, new FileStreamOptions
         {
@@ -74,49 +79,44 @@ public abstract class InputContractTests
             BufferSize = 0,
         });
 
-        byte[] expected = [];
+        var expected = new byte[blockSize];
         long offset = 0;
         int blocks = 0;
-        bool sawShortBlock = false;
 
         await foreach (var item in reader.ReadAllAsync(ct))
         {
             using (item)
             {
-                if (blockSize is { } size)
-                {
-                    Assert.False(sawShortBlock, $"{context}: block {blocks} arrived after a short block (only the last may be short).");
-                    Assert.InRange(item.Length, 1, size);
-                    sawShortBlock = item.Length < size;
-                }
+                if (item.Length != blockSize)
+                    Assert.Fail($"{context}: block {blocks} has Length {item.Length:N0}; every block, including the last, must be exactly {blockSize:N0} bytes.");
+                if (item.SectorData.Memory.Length < blockSize)
+                    Assert.Fail($"{context}: block {blocks} owns a {item.SectorData.Memory.Length:N0}-byte buffer, smaller than its Length.");
 
-                if (expected.Length < item.Length) expected = new byte[item.Length];
+                int read = await reference.ReadAtLeastAsync(expected.AsMemory(0, blockSize), blockSize, throwOnEndOfStream: false, ct);
+                if (read == 0)
+                    Assert.Fail($"{context}: block {blocks} starts at byte {offset:N0}, at or past the end of the reference ({reference.Length:N0}); no block may consist only of padding.");
 
-                int read = await reference.ReadAtLeastAsync(
-                    expected.AsMemory(0, item.Length), item.Length, throwOnEndOfStream: false, ct);
+                var problem = FindProblem(item.SectorData.Memory[..blockSize], expected.AsMemory(0, blockSize), read, offset);
+                if (problem is not null) Assert.Fail($"{context}: block {blocks} {problem}.");
 
-                if (read < item.Length)
-                    Assert.Fail($"{context}: input delivered data past the end of the reference (reference ends at {offset + read:N0}).");
-
-                int mismatch = FirstMismatch(item.SectorData.Memory[..item.Length], expected.AsMemory(0, item.Length));
-                if (mismatch >= 0)
-                    Assert.Fail($"{context}: block {blocks} differs from the reference at byte {offset + mismatch:N0} (block offset {mismatch}).");
-
-                offset += item.Length;
+                offset += read;
                 blocks++;
             }
         }
 
-        Assert.True(offset == reference.Length,
-            $"{context}: input delivered {offset:N0} bytes but the reference has {reference.Length:N0}.");
+        Assert.True(offset == reference.Length, $"{context}: delivered {offset:N0} bytes of image data but the reference has {reference.Length:N0}.");
         return blocks;
     }
 
-    // Non-async on purpose: Span locals can't be used in async methods before C# 13.
-    private static int FirstMismatch(ReadOnlyMemory<byte> actual, ReadOnlyMemory<byte> expected)
+    // Non-async on purpose: Span locals can't live in async methods before C# 13.
+    private static string? FindProblem(ReadOnlyMemory<byte> actual, ReadOnlyMemory<byte> expected, int realBytes, long offset)
     {
-        int common = actual.Span.CommonPrefixLength(expected.Span);
-        return common == actual.Length ? -1 : common;
+        var a = actual.Span;
+        int common = a[..realBytes].CommonPrefixLength(expected.Span[..realBytes]);
+        if (common != realBytes) return $"differs from the reference at byte {offset + common:N0}";
+
+        int nonZero = a[realBytes..].IndexOfAnyExcept((byte)0);
+        return nonZero >= 0 ? $"has a non-zero padding byte at image offset {offset + realBytes + nonZero:N0}" : null;
     }
 
     // ---- Info -------------------------------------------------------------
@@ -315,5 +315,72 @@ public abstract class InputContractTests
         await input.DisposeAsync();
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => input.GetChannelReaderAsync(Options(Sector, 1, 1), Ct));
+    }
+
+    [Fact]
+    [Trait("Flaky", "Flaky")]
+    public async Task OddTail_LastBlockIsZeroPaddedToTheBlockSize()
+    {
+        var tails = OddTails().ToList();
+        if (tails.Count == 0)
+            Assert.Skip("No test image has an odd tail. Add an 'odd-tail' fixture whose length is 2048 * an odd number, e.g. 37 sectors.");
+
+        foreach (var (testCase, blockSize) in tails)
+        {
+            using var cts = WithTimeout();
+            await using var input = await OpenAsync(testCase.InputPath, cts.Token);
+            var reader = await input.GetChannelReaderAsync(Options(blockSize, 2, 2), cts.Token);
+
+            int blocks = await AssertMatchesReferenceAsync(reader, testCase, blockSize, $"{testCase.Name} [block={blockSize}]", cts.Token);
+
+            long padded = (long)blocks * blockSize;
+            Assert.True(padded > testCase.ReferenceLength && padded - testCase.ReferenceLength < blockSize,
+                $"{testCase.Name} [block={blockSize}]: {padded:N0} delivered for a {testCase.ReferenceLength:N0}-byte image.");
+        }
+    }
+
+    [Fact]
+    public async Task ExactMultiple_DeliversNoExtraBlock()
+    {
+        var testCase = Smallest();                                  // every ISO is a whole number of 2048-byte sectors
+        using var cts = WithTimeout();
+        await using var input = await OpenAsync(testCase.InputPath, cts.Token);
+        var reader = await input.GetChannelReaderAsync(Options(2048, 2, 2), cts.Token);
+
+        int blocks = await AssertMatchesReferenceAsync(reader, testCase, 2048, testCase.Name, cts.Token);
+
+        Assert.Equal(testCase.ReferenceLength / 2048, blocks);
+    }
+
+    [Fact]
+    public async Task ImageSmallerThanOneBlock_DeliversASingleFullBlock()
+    {
+        var testCase = Smallest();
+        bool tested = false;
+
+        foreach (var blockSize in new[] { 1 << 22, 1 << 24 })
+        {
+            if (testCase.ReferenceLength >= blockSize) continue;
+
+            using var cts = WithTimeout();
+            await using var input = await OpenAsync(testCase.InputPath, cts.Token);
+            var reader = await input.GetChannelReaderAsync(Options(blockSize, 1, 1), cts.Token);
+
+            Assert.Equal(1, await AssertMatchesReferenceAsync(reader, testCase, blockSize, $"{testCase.Name} [block={blockSize}]", cts.Token));
+            tested = true;
+        }
+
+        if (!tested) Assert.Skip($"The smallest image ({testCase.ReferenceLength:N0} bytes) is larger than every candidate block size.");
+    }
+
+    [Fact]
+    public async Task Info_UncompressedLength_IsTheRealLength_NotThePaddedOne()
+    {
+        foreach (var (testCase, _) in OddTails().DistinctBy(t => t.Case))
+        {
+            await using var input = await OpenAsync(testCase.InputPath, Ct);
+
+            Assert.Equal(testCase.ReferenceLength, input.Info.UncompressedLength);
+        }
     }
 }

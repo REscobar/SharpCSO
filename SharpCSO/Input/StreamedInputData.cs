@@ -8,6 +8,7 @@ using System.Buffers;
 
 public readonly record struct StreamedInputData(IMemoryOwner<byte> SectorData, int Length) : IDisposable
 {
+    /// <inheritdoc/>
     public void Dispose()
     {
         this.SectorData.Dispose();

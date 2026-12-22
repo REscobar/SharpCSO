@@ -39,8 +39,9 @@ internal static class Lz4BlockCompressor
         }
     }
 
-    internal static ValueTask<IMemoryOwner<byte>> CompressBlockLz4Brute(StreamedInputData data, CompressorOptions options, CancellationToken ct = default(CancellationToken))
+    internal static ValueTask<IMemoryOwner<byte>> CompressBlockLz4Brute(StreamedInputData data, CompressorOptions options, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         int maxCompressedLength = Lz4Compressor.GetMaxCompressedLength(data.Length);
         byte[] bnestBuffer = ArrayPool<byte>.Shared.Rent(maxCompressedLength);
         int bestCompressedLength = 0;
@@ -52,6 +53,7 @@ internal static class Lz4BlockCompressor
             bestCompressedLength = compressor.Compress(input, bnestBuffer.AsSpan());
             for (int i = 1; i <= 12; i++)
             {
+                ct.ThrowIfCancellationRequested();
                 byte[] nextBuffer = ArrayPool<byte>.Shared.Rent(maxCompressedLength);
                 ObjectPool<Lz4Compressor> pool2 = GetPool(i);
                 Lz4Compressor nextCompressor = pool2.Get();

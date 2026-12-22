@@ -34,6 +34,7 @@ internal class ParallelChecksumCalculator : IChecksumCalculatorBase
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CC009:Loop should check for cancellation", Justification = "Small loop.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2016:Forward the 'CancellationToken' parameter to methods", Justification = "By design.")]
     public async Task<ChecksumSummary> CalculateChecksumAsync(ChecksumOptions options, CancellationToken cancellationToken)
     {
         var blockReader = await this.input.GetChannelReaderAsync(new InputOptions { BlockSize = BlockSize, WorkerCount = options.WorkerCount, RequestedCapacity = options.WorkerCount * 4 }, cancellationToken).ConfigureAwait(false);
@@ -62,7 +63,7 @@ internal class ParallelChecksumCalculator : IChecksumCalculatorBase
                     {
                         while (channel.Reader.TryRead(out var chunk))
                         {
-                            algorithm.Append(chunk.Data.SectorData.Memory.Span.Slice(0, chunk.Data.Length));
+                            algorithm.Append(chunk.Data.SectorData.Memory.Span.Slice(0, chunk.Length));
                             Release(chunk);
                         }
                     }
@@ -72,14 +73,15 @@ internal class ParallelChecksumCalculator : IChecksumCalculatorBase
             await foreach (var item in blockReader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var chunk = new Chunk(item, channels.Length);
 
+                var lengthToWrite = unchecked((int)Math.Min((ulong)item.Length, this.inputLength - this.bytesProcessed));
+                var chunk = new Chunk(item, lengthToWrite, channels.Length);
                 foreach (var channel in channels)
                 {
                     await channel.Writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
                 }
 
-                this.bytesProcessed += (ulong)item.Length;
+                this.bytesProcessed += (ulong)lengthToWrite;
                 this.blocksProcessed++;
                 if (this.progress is not null && this.stopwatch.Elapsed - lastReport >= ReportInterval)
                 {
@@ -121,8 +123,11 @@ internal class ParallelChecksumCalculator : IChecksumCalculatorBase
         }
     }
 
-    private sealed class Chunk(StreamedInputData data, int refs)
+    private sealed class Chunk(StreamedInputData data, int length, int refs)
     {
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1401:Fields should be private", Justification = "Perf")]
+        public readonly int Length = length;
+
         [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1401:Fields should be private", Justification = "Perf")]
         public int Refs = refs;
 

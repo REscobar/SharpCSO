@@ -32,6 +32,7 @@ public sealed class InputFactory : IInputFactory
         this.maxHeader = this.formats.Count == 0 ? 0 : this.formats.Max(f => f.HeaderSize);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IInput> CreateAsync(IInputSource source, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(source);

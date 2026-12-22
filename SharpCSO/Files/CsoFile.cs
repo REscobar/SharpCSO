@@ -5,6 +5,7 @@ namespace SharpCSO.Files;
 
 using System;
 using System.Buffers;
+using System.Collections.Immutable;
 using SharpCSO;
 using SharpCSO.Decompression;
 using static SharpCSO.Decompression.IsoDecompressor;
@@ -21,6 +22,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
     private FileStream innerStream;
     private CsoHeader header;
     private uint[] index;
+    private ImmutableArray<uint> immutableIndex;
     private long cacheTick = 0;
     private bool disposed;
 
@@ -50,7 +52,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
     /// <summary>
     /// Gets the block index.
     /// </summary>
-    public uint[] Index => this.index;
+    public ImmutableArray<uint> Index => this.immutableIndex;
 
     /// <summary>
     /// Gets the length of the uncompressed file.
@@ -96,7 +98,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
     /// <param name="leaveOpen">A flag indicating whether to dispose of the <see cref="CsoFile"/> when disposing the returned stream.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A <see cref="CsoStream"/> suitable for random access to any part of the uncompressed file.</returns>
-    public async Task<CsoStream> OpenRandomAccessStream(bool leaveOpen = true, CancellationToken cancellationToken = default)
+    public async Task<CsoStream> OpenRandomAccessStreamAsync(bool leaveOpen = true, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
         var stream = new RandomAccessStream(this, leaveOpen);
@@ -112,7 +114,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A <see cref="CsoStream"/> suitable for forward-only, read-only, high-troughput acceess to the uncompressed file.</returns>
     /// <remarks>Reading any part of the file outside of the returned stream will result corrupted data/undefined behavior.</remarks>
-    public async Task<CsoStream> OpenForwardOnlyStream(int? workerCount = null, bool leaveOpen = true, CancellationToken cancellationToken = default)
+    public async Task<CsoStream> OpenForwardOnlyStreamAsync(int? workerCount = null, bool leaveOpen = true, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
         workerCount ??= Environment.ProcessorCount;
@@ -259,6 +261,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
         }
 
         this.index = await IsoDecompressor.ReadIndexAsync(this.InnerStream, this.header, this.InnerStream.Length, cancellationToken).ConfigureAwait(false);
+        this.immutableIndex = ImmutableArray.Create(this.index);
         this.Length = (long)this.header.TotalBytes;
     }
 
@@ -270,7 +273,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
         this.InnerStream.Position = start;
         var buffer = await IsoDecompressor.ReadBlockAsync(this.InnerStream, this.index, this.header.Align, blockNumber, cancellationToken).ConfigureAwait(false);
 
-        var compressedBlock = new CompressedBlock(buffer.Buffer, buffer.Length, buffer.IsCompressed, blockSize);
+        var compressedBlock = new CompressedBlock(buffer.Buffer, buffer.Length, buffer.IsCompressed, blockSize, blockNumber);
 
         if (this.header.Magic == Constants.CisoMagic)
         {
@@ -328,7 +331,7 @@ public class CsoFile : IDisposable, IAsyncDisposable
         this.InnerStream.Position = start;
         var buffer = IsoDecompressor.ReadBlock(this.InnerStream, this.index, this.header.Align, blockNumber);
 
-        var compressedBlock = new CompressedBlock(buffer.Buffer, buffer.Length, buffer.IsCompressed, blockSize);
+        var compressedBlock = new CompressedBlock(buffer.Buffer, buffer.Length, buffer.IsCompressed, blockSize, blockNumber);
 
         if (this.header.Magic == Constants.CisoMagic)
         {
