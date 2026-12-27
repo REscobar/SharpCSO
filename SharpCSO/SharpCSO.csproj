@@ -1,11 +1,16 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<Version>1.0.0-rc6</Version>
+		<PackageReadmeFile>ReadMe.md</PackageReadmeFile>
+		<RepositoryUrl>https://github.com/REscobar/SharpCSO.git</RepositoryUrl>
+		<PackageProjectUrl>https://github.com/REscobar/SharpCSO</PackageProjectUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageTags>cso;zso</PackageTags>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -36,5 +41,12 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="SharpCSO.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Update="ReadMe.md">
+	    <Pack>True</Pack>
+	    <PackagePath>\</PackagePath>
+	  </None>
 	</ItemGroup>
 </Project>

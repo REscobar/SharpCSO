@@ -72,7 +72,7 @@ internal class Program
         // Positional input(s): "Multiple files may be specified"
         var inputsArg = new Argument<FileInfo[]>("input")
         {
-            Description = "Input iso or cso file(s)",
+            Description = "Input iso, cso or zso file(s)",
             Arity = ArgumentArity.OneOrMore,
         };
 
@@ -152,7 +152,7 @@ internal class Program
         }
 
         var root = new RootCommand(
-            "Compress or decompress iso/cso files. Multiple files may be specified. \n\r" +
+            "Compress or decompress iso/cso/zso files. Multiple files may be specified. \n\r" +
             "The default is to use zlib only.");
 
         root.Arguments.Add(inputsArg);

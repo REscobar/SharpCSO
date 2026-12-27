@@ -2,14 +2,28 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
+
 		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<PublishAot>true</PublishAot>
 		<InvariantGlobalization>true</InvariantGlobalization>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<AssemblyName>sharpcsocli</AssemblyName>
+		<AssemblyTitle>$(MSBuildProjectName)</AssemblyTitle>
+		<RepositoryUrl>https://github.com/REscobar/SharpCSO.git</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageProjectUrl>https://github.com/REscobar/SharpCSO</PackageProjectUrl>
+		<PackageTags>cso;zso;chd</PackageTags>
+		<PackAsTool>True</PackAsTool>
+		<PackageReadmeFile>ReadMe.md</PackageReadmeFile>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<IncludeSymbols>True</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+		<ToolPackageRuntimeIdentifiers>win-x64;linux-x64;osx-x64;osx-arm64</ToolPackageRuntimeIdentifiers>
 	</PropertyGroup>
 
+	
 	<ItemGroup>
 		<None Remove="stylecop.json" />
 	</ItemGroup>
@@ -38,4 +52,12 @@
 	<ItemGroup>
 		<InternalsVisibleTo Include="SharpCSO.Tests" />
 	</ItemGroup>
+	
+	<ItemGroup>
+	  <None Include="ReadMe.md">
+	    <Pack>True</Pack>
+	    <PackagePath>\</PackagePath>
+	  </None>
+	</ItemGroup>
+	
 </Project>

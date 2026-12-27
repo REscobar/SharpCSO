@@ -12,40 +12,10 @@ using System.Threading.Channels;
 using ManagedCompressions.Lz4;
 using static SharpCSO.Constants;
 
-/// <summary>
-/// Decompresses CSO (deflate) and ZSO (LZ4) compressed ISO images back into raw ISO data.
-/// </summary>
-/// <remarks>
-/// Blocks are read sequentially from the input, decompressed in parallel, and written to the
-/// output in their original order. Memory use is bounded by an internal channel (worker count * 2 pending
-/// blocks) and the worker count configured in <see cref="DecompressionOptions"/>.
-/// </remarks>
 public static class IsoDecompressor
 {
     private static readonly TimeSpan ReportInterval = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>
-    /// Reads the CSO/ZSO from <paramref name="input"/> and writes the
-    /// decompressed ISO image to <paramref name="output"/>.
-    /// </summary>
-    /// <param name="input">
-    /// A readable, forward only, stream positioned at the start of a CSO or ZSO file. It is read forward only
-    /// and is not disposed or rewound by this method.
-    /// </param>
-    /// <param name="inputLength">
-    /// Total length in bytes of the input stream.
-    /// </param>
-    /// <param name="output">A writable stream that receives the decompressed data. It is not disposed.</param>
-    /// <param name="options">
-    /// Decompression settings. <see cref="DecompressionOptions.WorkerCount"/> controls the number
-    /// of parallel decompression workers; when <see langword="null"/>,
-    /// <see cref="Environment.ProcessorCount"/> is used.
-    /// </param>
-    /// <param name="progress">
-    /// Optional progress sink, reported once per block written. May be <see langword="null"/>.
-    /// </param>
-    /// <param name="cancellationToken">A token to cancel the operation.</param>
-    /// <returns>A task that completes when all blocks have been written to <paramref name="output"/>.</returns>
     /// <exception cref="ArgumentException">The header magic is neither CISO nor ZISO.</exception>
     /// <exception cref="InvalidDataException">
     /// The block size is zero, the alignment shift is greater than 31, or the index does not fit
@@ -74,28 +44,6 @@ public static class IsoDecompressor
         return await DecompressCoreAsync(input, inputLength, output, header, options, progress, sw, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Decompresses a CSO/ZSO stream whose header has already been read.
-    /// </summary>
-    /// <remarks>
-    /// The pipeline has three stages:
-    /// <list type="number">
-    /// <item><description>A producer task reads each block sequentially from <paramref name="input"/> into a pooled buffer and writes it to a bounded channel (capacity worker count * 2).</description></item>
-    /// <item><description>An ordered stage decompresses blocks in parallel (deflate for CISO, LZ4 for ZISO) while preserving block order.</description></item>
-    /// <item><description>The calling task writes each decompressed block to <paramref name="output"/> and reports progress.</description></item>
-    /// </list>
-    /// The input stream must be positioned at the start of the block index, that is, immediately after the 24-byte header.
-    /// Pooled buffers are returned to <see cref="ArrayPool{T}.Shared"/> once each block has been consumed.
-    /// </remarks>
-    /// <param name="input">Readable stream positioned at the start of the block index.</param>
-    /// <param name="inputLength">Total length of the compressed stream in bytes, used to validate the index size.</param>
-    /// <param name="output">Writable stream that receives the decompressed data.</param>
-    /// <param name="header">The header previously parsed by <see cref="ReadHeaderAsync"/>.</param>
-    /// <param name="options">Decompression settings; <c>WorkerCount</c> defaults to <see cref="Environment.ProcessorCount"/>.</param>
-    /// <param name="progress">Optional progress sink, reported every 100ms.</param>
-    /// <param name="stopwatch">Used to measure total decompression time.</param>
-    /// <param name="cancellationToken">A token to cancel the operation.</param>
-    /// <returns>A task that completes when all blocks have been written to <paramref name="output"/>.</returns>
     /// <exception cref="ArgumentException">The header magic is neither CISO nor ZISO.</exception>
     /// <exception cref="InvalidDataException">The block size is zero, the alignment shift exceeds 31, or the index is invalid.</exception>
     /// <exception cref="InvalidOperationException">A block has a negative length or cannot be fully read from the input.</exception>
@@ -538,7 +486,7 @@ public static class IsoDecompressor
     internal record CompressedBlock(IMemoryOwner<byte> CompressedData, int Length, bool IsCompressed, int BlockSize, int BlockIndex);
 
     /// <summary>
-    /// See https://github.com/Evariops/ManagedCompressions/issues/93#issuecomment-7885525153
+    /// See https://github.com/Evariops/ManagedCompressions/issues/93#issuecomment-7885525153.
     /// </summary>
     private static class Lz4Padded
     {
