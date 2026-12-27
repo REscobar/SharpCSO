@@ -1,0 +1,167 @@
+name: Build and Package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '11.0.x'
+  CONFIGURATION: Release
+  TOOL_PROJECT: SharpCSO.Cli/SharpCSO.Cli.csproj
+  LIBRARY_PROJECT: SharpCSO/SharpCSO.csproj
+
+jobs:
+
+  # -----------------------------------------
+  # Build both projects
+  # -----------------------------------------
+  build:
+    name: Build Projects
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore SharpCSO.slnx
+
+      - name: Build
+        run: dotnet build SharpCSO.slnx -c Release --no-restore
+
+  # -----------------------------------------
+  # Native AOT standalone executables
+  # -----------------------------------------
+  publish-aot:
+    name: AOT ${{ matrix.rid }}
+    needs: build
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+
+          - os: windows-latest
+            rid: win-x64
+
+          - os: macos-15-intel
+            rid: osx-x64
+
+          - os: macos-latest
+            rid: osx-arm64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish Native AOT
+        shell: bash
+        run: |
+          dotnet publish "$TOOL_PROJECT" \
+            -c Release \
+            -r "${{ matrix.rid }}" \
+            --self-contained true \
+            -p:PublishAot=true \
+            -o "./artifacts/${{ matrix.rid }}"
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: mytool-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}/
+          if-no-files-found: error
+
+  # -----------------------------------------
+  # Native AOT NuGet tool package
+  # -----------------------------------------
+  pack-tool:
+    name: Pack Native AOT Tool
+    needs: publish-aot
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install AOT dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
+      - name: Pack Native AOT tool
+        run: |
+          dotnet pack "$TOOL_PROJECT" \
+            -c Release \
+            -o ./artifacts/nuget-tool
+
+      - name: Upload NuGet tool packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: mytool-nuget
+          path: artifacts/nuget-tool/*.nupkg
+          if-no-files-found: error
+
+  # -----------------------------------------
+  # Build and pack second project
+  # -----------------------------------------
+  pack-library:
+    name: Build and Pack Library
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore library
+        run: dotnet restore "$LIBRARY_PROJECT"
+
+      - name: Build library
+        run: |
+          dotnet build "$LIBRARY_PROJECT" \
+            -c Release \
+            --no-restore
+
+      - name: Pack library
+        run: |
+          dotnet pack "$LIBRARY_PROJECT" \
+            -c Release \
+            --no-build \
+            -o ./artifacts/library
+
+      - name: Upload NuGet package
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-nuget
+          path: artifacts/library/*.nupkg
+          if-no-files-found: error
