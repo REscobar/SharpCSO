@@ -74,6 +74,13 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+      
+      - name: Restore Native AOT
+        shell: bash
+        run: |
+          dotnet restore "$TOOL_PROJECT" \
+            --runtime "${{ matrix.rid }}"
+
 
       - name: Publish Native AOT
         shell: bash
@@ -83,6 +90,7 @@ jobs:
             -r "${{ matrix.rid }}" \
             --self-contained true \
             -p:PublishAot=true \
+            --no-restore \
             -o "./artifacts/${{ matrix.rid }}"
 
       - name: Upload executable
