@@ -107,21 +107,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: '11.0.x'
 
       - name: Install AOT dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y clang zlib1g-dev
 
-      - name: Pack Native AOT tool
+      - name: Restore Native AOT Tool
+        run: |
+          dotnet restore "$TOOL_PROJECT" \
+            -p:RuntimeIdentifiers="linux-x64;linux-arm64;win-x64" \
+            -p:PublishAot=true
+
+      - name: Pack Native AOT Tool
         run: |
           dotnet pack "$TOOL_PROJECT" \
-            -c Release \
-            -o ./artifacts/nuget-tool
+            --configuration Release \
+            --no-restore \
+            -p:RuntimeIdentifiers="linux-x64;linux-arm64;win-x64" \
+            -p:PublishAot=true \
+            --output ./artifacts/nuget-tool
 
       - name: Upload NuGet tool packages
         uses: actions/upload-artifact@v4
