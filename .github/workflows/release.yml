@@ -20,7 +20,7 @@ env:
 jobs:
 
   # -----------------------------------------
-  # Build both projects
+  # Build solution
   # -----------------------------------------
   build:
     name: Build Projects
@@ -29,17 +29,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET SDKs
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             10.0.x
             11.0.x
 
-      - name: Restore
+      - name: Restore solution
         run: dotnet restore SharpCSO.slnx
 
-      - name: Build
+      - name: Build solution
         run: dotnet build SharpCSO.slnx -c Release --no-restore
 
   # -----------------------------------------
@@ -70,8 +70,7 @@ jobs:
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-          dotnet-quality: preview
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Install Linux AOT dependencies
         if: runner.os == 'Linux'
@@ -97,83 +96,42 @@ jobs:
           if-no-files-found: error
 
   # -----------------------------------------
-  # Native AOT NuGet tool package
-  # -----------------------------------------
-  pack-tool:
-    name: Pack Native AOT Tool
-    needs: publish-aot
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Install AOT dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang zlib1g-dev
-
-      - name: Restore Native AOT Tool
-        shell: bash
-        run: |
-          dotnet restore "$TOOL_PROJECT" \
-            -p:PublishAot=true
-
-      - name: Pack Native AOT Tool
-        shell: bash
-        run: |
-          dotnet pack "$TOOL_PROJECT" \
-            --configuration Release \
-            --output ./artifacts/nuget-tool
-
-      - name: Upload NuGet tool packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: sharpcsocli-nuget
-          path: artifacts/nuget-tool/*.nupkg
-          if-no-files-found: error
-
-  # -----------------------------------------
-  # Build and pack second project
+  # Build and pack multi-targeted library
   # -----------------------------------------
   pack-library:
-    name: Build and SharpCSO Library
+    name: Build and Pack SharpCSO Library
     needs: build
     runs-on: ubuntu-latest
-  
+
     steps:
       - uses: actions/checkout@v4
-  
+
       - name: Setup .NET SDKs
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             10.0.x
             11.0.x
-  
+
       - name: Restore library
         run: dotnet restore "$LIBRARY_PROJECT"
-  
+
       - name: Build all target frameworks
         run: |
           dotnet build "$LIBRARY_PROJECT" \
             --configuration Release \
             --no-restore
-  
+
       - name: Pack all target frameworks
         run: |
           dotnet pack "$LIBRARY_PROJECT" \
             --configuration Release \
             --no-build \
             --output ./artifacts/library
-  
+
       - name: Upload NuGet package
         uses: actions/upload-artifact@v4
         with:
-          name: library-nuget
+          name: sharpcso-library-nuget
           path: artifacts/library/*.nupkg
           if-no-files-found: error
