@@ -62,35 +62,32 @@ jobs:
           - os: windows-latest
             rid: win-x64
 
-#          - os: macos-latest
-#           rid: osx-arm64
-
     runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-      
-      - name: Restore Native AOT
-        shell: bash
-        run: |
-          dotnet restore "$TOOL_PROJECT" \
-            --runtime "${{ matrix.rid }}"
+          dotnet-version: '11.0.x'
+          dotnet-quality: preview
 
+      - name: Install Linux AOT dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
 
       - name: Publish Native AOT
         shell: bash
         run: |
           dotnet publish "$TOOL_PROJECT" \
-            -c Release \
-            -r "${{ matrix.rid }}" \
+            --configuration Release \
+            --runtime "${{ matrix.rid }}" \
             --self-contained true \
             -p:PublishAot=true \
-            -o "./artifacts/${{ matrix.rid }}"
+            --output "./artifacts/${{ matrix.rid }}"
 
       - name: Upload executable
         uses: actions/upload-artifact@v4
