@@ -24,7 +24,9 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\SharpCSO.CHD\SharpCSO.CHD.csproj" />
-		<ProjectReference Include="..\SharpCSO.Cli\SharpCSO.Cli.csproj" />
+		<ProjectReference Include="..\SharpCSO.SharpCompress\SharpCSO.SharpCompress.csproj" />
+		<ProjectReference Include="..\SharpCSO.SharpZipLib\SharpCSO.SharpZipLib.csproj" />
+		<ProjectReference Include="..\SharpCSO.Zopfli\SharpCSO.Zopfli.csproj" />
 		<ProjectReference Include="..\SharpCSO\SharpCSO.csproj" />
 	</ItemGroup>
 
