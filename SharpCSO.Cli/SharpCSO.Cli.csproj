@@ -7,6 +7,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<PublishAot>true</PublishAot>
+		<SelfContained>true</SelfContained>
 		<InvariantGlobalization>true</InvariantGlobalization>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<AssemblyName>sharpcsocli</AssemblyName>
@@ -20,7 +21,7 @@
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<IncludeSymbols>True</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
-		<ToolPackageRuntimeIdentifiers>win-x64;linux-x64;linux-arm64;osx-x64;osx-arm64</ToolPackageRuntimeIdentifiers>
+		<ToolPackageRuntimeIdentifiers>linux-x64;linux-arm64;win-x64</ToolPackageRuntimeIdentifiers>
 		<Version>1.0.0-rc1</Version>
 	</PropertyGroup>
 

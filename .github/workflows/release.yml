@@ -121,7 +121,6 @@ jobs:
         shell: bash
         run: |
           dotnet restore "$TOOL_PROJECT" \
-            -p:RuntimeIdentifiers=linux-x64%3Blinux-arm64%3Bwin-x64 \
             -p:PublishAot=true
 
       - name: Pack Native AOT Tool
@@ -129,9 +128,6 @@ jobs:
         run: |
           dotnet pack "$TOOL_PROJECT" \
             --configuration Release \
-            --no-restore \
-            -p:RuntimeIdentifiers=linux-x64%3Blinux-arm64%3Bwin-x64 \
-            -p:PublishAot=true \
             --output ./artifacts/nuget-tool
 
       - name: Upload NuGet tool packages
